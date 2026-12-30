@@ -99,7 +99,13 @@ namespace SwitchPack
 
         internal static ThemeProfile Load(string folder, ThemeProfile initial, out bool damaged)
         {
-            damaged = false;
+            bool loaded;
+            return Load(folder, initial, out damaged, out loaded);
+        }
+
+        internal static ThemeProfile Load(string folder, ThemeProfile initial, out bool damaged, out bool loaded)
+        {
+            damaged = loaded = false;
             try
             {
                 string dir = Safe.FixedPath(folder);
@@ -108,7 +114,10 @@ namespace SwitchPack
                 // Older builds cannot read operator IDs. Import their settings only when no new profile exists.
                 if (!File.Exists(file)) file = Safe.Join(dir, "appearance-v2.dat");
                 if (!File.Exists(file)) file = Safe.Join(dir, "appearance.dat");
-                return File.Exists(file) ? ReadFile(file, false) : initial.Copy();
+                if (!File.Exists(file)) return initial.Copy();
+                var saved = ReadFile(file, false);
+                loaded = true;
+                return saved;
             }
             catch (Exception)
             {

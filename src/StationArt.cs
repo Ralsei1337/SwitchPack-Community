@@ -254,15 +254,30 @@ namespace SwitchPack
 
     partial class Shell
     {
+        static double StationLane(double width)
+        {
+            return width < 855 ? 0 : Math.Max(0, Math.Min(width * .477, width - 524));
+        }
+
+        // The editor and the hub use the same two immutable planes. Keep only the
+        // current plate: never retain an HD image per gallery entry or per zoom step.
+        sealed class StationPlate
+        {
+            internal Brush Back, Front;
+            internal ThemeDesign Design;
+            internal Size Size;
+            internal bool Day, Left;
+            internal int Zoom, X, Y, Opacity;
+            internal System.Windows.Media.Imaging.BitmapSource Source;
+            internal Vector Travel;
+        }
+        StationPlate stationPlate;
+
         Brush StationImage(double width, double height)
         {
-            var group = new DrawingGroup();
-            var area = new Rect(0, 0, width, height);
-            var paper = ((SolidColorBrush)ColorOf("Canvas")).Color;
-            var ink = ((SolidColorBrush)ColorOf("Ink")).Color;
-            var image = wallpaperFilter.Filter(Original, theme.Brightness, theme.Saturation);
-            var baseTone = ThemeDesign.Mix(paper, ink, .125);
-            if (Decorated) baseTone = ThemeDesign.Mix(baseTone, Design.Sky, image == null ? .18 : .045);
+            var plate = ComposeStation(width, height);
+            depth.Atlas.Fill = plate.Back;
+            var image = plate.Source;
             bool illustration = image != null && theme.Picture == null;
             Text("CoverLabel", image != null ? "THEME   /   " + theme.Style.ToString("00") : "SWITCHPACK   /   FIELD KIT");
             Text("CoverTitle", illustration ? Design.Palette : Decorated ? Design.Title : "整备终端");
@@ -275,7 +290,15 @@ namespace SwitchPack
                 Text("CoverTitle", Design.Title);
                 Text("CoverDetail", Design.Palette + "    /    明日方舟：终末地");
             }
-            // The map extends past the matte; only it moves. Keep the high-resolution focal plane at 1x.
+            return plate.Front;
+        }
+
+        Brush StationMap(Rect area, Color paper, bool hasImage)
+        {
+            var ink = ((SolidColorBrush)ColorOf("Ink")).Color;
+            var baseTone = ThemeDesign.Mix(paper, ink, .125);
+            if (Decorated) baseTone = ThemeDesign.Mix(baseTone, Design.Sky, hasImage ? .045 : .18);
+            double width = area.Width, height = area.Height;
             var map = new DrawingGroup();
             var bleed = Rect.Inflate(area, MouseDepth.Bleed, MouseDepth.Bleed);
             using (var dc = map.Open())
@@ -288,7 +311,26 @@ namespace SwitchPack
                 dc.DrawText(ghost, new Point(-width * .04, height * .07));
                 StationArt.DrawRegistration(dc, area, ink, theme.Left);
             }
-            depth.Atlas.Fill = MouseDepth.Plate(map, bleed);
+            return MouseDepth.Plate(map, bleed);
+        }
+
+        StationPlate ComposeStation(double width, double height)
+        {
+            var area = new Rect(0, 0, width, height);
+            var image = wallpaperFilter.Filter(Original, theme.Brightness, theme.Saturation);
+            var paper = ((SolidColorBrush)ColorOf("Canvas")).Color;
+            var plate = stationPlate;
+            if (plate == null || plate.Design != Design || plate.Size != area.Size || plate.Day != theme.Light ||
+                plate.Left != theme.Left || (plate.Source == null) != (image == null))
+            {
+                plate = new StationPlate { Design = Design, Day = theme.Light, Left = theme.Left, Size = area.Size,
+                    Back = StationMap(area, paper, image != null) };
+            }
+            else if (plate.Source == image && plate.Zoom == theme.Zoom && plate.X == theme.PanX &&
+                plate.Y == theme.PanY && plate.Opacity == theme.Opacity) return plate;
+
+            var group = new DrawingGroup();
+            var pan = new Vector();
             using (var dc = group.Open())
             {
                 dc.PushClip(new RectangleGeometry(area));
@@ -299,20 +341,19 @@ namespace SwitchPack
                     Rect dest;
                     if (Design.IsOperator)
                     {
-                        Vector ignored;
-                        dest = Design.OperatorFrame(area.Size, image, theme, width * .495, width, true, out ignored);
+                        dest = Design.OperatorFrame(area.Size, image, theme, width * .495, width, true, out pan);
                     }
                     else if (theme.Picture != null)
                     {
-                        Vector ignored;
-                        dest = WallpaperEdit.Frame(area.Size, image, theme, width / 2, width, out ignored);
+                        dest = WallpaperEdit.Frame(area.Size, image, theme, width / 2, width, out pan);
                     }
                     else
                     {
                         double h = Math.Min(height * 2.02, width * 1.26 * image.PixelHeight / image.PixelWidth) * theme.Zoom / 100;
                         double w = h * image.PixelWidth / image.PixelHeight;
-                        dest = new Rect((width - w) / 2 + width * theme.PanX / 210,
-                            height * .02 + height * theme.PanY / 150 - h * (theme.Style == 6 ? .04 : 0), w, h);
+                        pan = new Vector(width * 100 / 210, height * 100 / 150);
+                        dest = new Rect((width - w) / 2 + pan.X * theme.PanX / 100,
+                            height * .02 + pan.Y * theme.PanY / 100 - h * (theme.Style == 6 ? .04 : 0), w, h);
                     }
                     dc.DrawImage(image, dest);
                     dc.Pop();
@@ -321,10 +362,15 @@ namespace SwitchPack
                 dc.DrawRectangle(fade, null, new Rect(theme.Left ? width * .88 : 0, 0, width * .12, height));
                 dc.Pop();
             }
-            group.Freeze();
-            var cover = new DrawingBrush(group) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = area, Stretch = Stretch.Fill };
-            cover.Freeze();
-            return cover;
+            plate.Front = MouseDepth.Plate(group, area);
+            plate.Source = image;
+            plate.Zoom = theme.Zoom;
+            plate.X = theme.PanX;
+            plate.Y = theme.PanY;
+            plate.Opacity = theme.Opacity;
+            plate.Travel = pan;
+            stationPlate = plate;
+            return plate;
         }
     }
 }

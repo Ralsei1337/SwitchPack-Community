@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -16,6 +17,7 @@ namespace SwitchPack
         readonly ThemeDesign[] designs = ThemeDesign.Collection();
         readonly List<Slider> ranges = new List<Slider>();
         readonly List<Border> selections = new List<Border>();
+        readonly Geometry posterCorners = Geometry.Parse("M0,2 V0 H2 M22,0 H24 V2 M24,22 V24 H22 M2,24 H0 V22");
         readonly List<int> catalog = new List<int>();
         const int DeckSize = 6;
         int posterPage = -1, posterStyle = -1;
@@ -23,7 +25,7 @@ namespace SwitchPack
         readonly List<Button> accents = new List<Button>();
         ThemeProfile theme, savedTheme;
         string themeFolder;
-        bool syncing, badProfile;
+        bool syncing, badProfile, hasSavedTheme;
         ThemeDesign Design { get { return theme.Picture == null ? designs[theme.Style] : theme.Picture.Palette; } }
         bool Decorated { get { return theme != null && theme.Style != ThemeProfile.Classic; } }
         bool ShowingArt { get { return Decorated && theme.Showcase; } }
@@ -45,7 +47,7 @@ namespace SwitchPack
             for (int i = ThemeProfile.FirstOperator; i <= ThemeProfile.LastOperator; ++i)
                 if (designs[i].Installed) catalog.Add(i);
             for (int i = 1; i < ThemeProfile.Custom; ++i) catalog.Add(i);
-            savedTheme = themeFolder == null ? InitialTheme() : ThemeProfile.Load(themeFolder, InitialTheme(), out badProfile);
+            savedTheme = themeFolder == null ? InitialTheme() : ThemeProfile.Load(themeFolder, InitialTheme(), out badProfile, out hasSavedTheme);
             library = new ThemeLibrary(themeFolder);
             theme = library.AtStartup(savedTheme, new Random(), catalog);
             var stage = Get<Grid>("Stage");
@@ -74,10 +76,17 @@ namespace SwitchPack
                 UpdateMotion();
                 ThemeStatus();
             };
-            AddRange("壁纸浓度", 0, 100, "%", value => { theme.Opacity = value; DrawScenery(); });
+            AddRange("壁纸浓度", 0, 100, "%", value => { theme.Opacity = value; RefreshComposition(); });
             AddRange("面板不透明度", 55, 100, "%", value => { theme.Glass = value; PlateColor(); });
             AddRange("毛玻璃模糊", 0, 30, " px", value => { theme.Blur = value; UpdateBlur(); });
-            AddRange("动效速度", 50, 150, "%", value => { theme.Speed = value; UpdateAmbient(); UpdateParticles(true); }, true);
+            AddRange("动效速度", 50, 150, "%", value => { theme.Speed = value; UpdateAmbient(); UpdateParticles(); }, true);
+            On("FindPoster", () => {
+                int index = catalog.IndexOf(theme.Style);
+                if (index < 0 || Busy) return;
+                int page = index / DeckSize;
+                ShowDeck(page, Math.Sign(page - posterPage));
+                ((Button)Get<UniformGrid>("Posters").Children[index]).Focus();
+            });
             On("PrevDeck", () => ShowDeck(posterPage - 1, -1));
             On("NextDeck", () => ShowDeck(posterPage + 1, 1));
             foreach (int id in catalog)
@@ -110,20 +119,31 @@ namespace SwitchPack
         {
             var list = Get<StackPanel>(host);
             var line = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
-            var number = new TextBlock { FontSize = 13, FontFamily = new FontFamily("Segoe UI"), FontWeight = FontWeights.SemiBold };
+            var number = new TextBlock { Width = 56, FontSize = 13, FontFamily = WideFace, FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center };
+            number.SetValue(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular);
+            number.SetResourceReference(TextBlock.BackgroundProperty, "Inner");
             number.SetResourceReference(TextBlock.ForegroundProperty, "Blue");
             DockPanel.SetDock(number, Dock.Right);
             line.Children.Add(number);
             line.Children.Add(new TextBlock { Text = text, FontSize = 13 });
             list.Children.Add(line);
-            var range = new Slider { Minimum = min, Maximum = max, TickFrequency = tempo ? 5 : 1, SmallChange = tempo ? 5 : 1 };
+            var range = new Slider { Minimum = min, Maximum = max, TickFrequency = tempo ? 5 : 1, SmallChange = tempo ? 5 : 1,
+                AutoToolTipPlacement = AutoToolTipPlacement.TopLeft, AutoToolTipPrecision = 0 };
             System.Windows.Automation.AutomationProperties.SetName(range, text);
-            number.Text = min + unit;
+            // Pan starts at zero, not at its minimum. Syncing an unchanged zero raises no ValueChanged.
+            number.Text = (int)Math.Round(range.Value) + unit;
+            number.ToolTip = text + "  /  " + min + " – " + max + unit;
+            range.IsKeyboardFocusWithinChanged += (s, e) =>
+            {
+                number.SetResourceReference(TextBlock.BackgroundProperty, range.IsKeyboardFocusWithin ? "Primary" : "Inner");
+                number.SetResourceReference(TextBlock.ForegroundProperty, range.IsKeyboardFocusWithin ? "SignalInk" : "Blue");
+            };
             range.ValueChanged += (s, e) =>
             {
                 int value = (int)Math.Round(e.NewValue);
                 number.Text = value + unit;
-                if (syncing || Busy) return;
+                if (syncing || Busy || value == (int)Math.Round(e.OldValue)) return;
                 set(value);
                 ThemeStatus();
             };
@@ -144,7 +164,13 @@ namespace SwitchPack
             for (int i = 0; i < catalog.Count; ++i)
             {
                 var tile = (Button)grid.Children[i];
-                tile.Visibility = i >= first && i < last ? Visibility.Visible : Visibility.Collapsed;
+                bool visible = i >= first && i < last;
+                if (!visible && tile.Visibility == Visibility.Visible)
+                {
+                    var old = (PosterFace)tile.Content;
+                    SettleReveal(old.Title); SettleReveal(old.Number); SettleReveal(selections[i]);
+                }
+                tile.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 if (direction != 0 && tile.Visibility == Visibility.Visible && Live && !Economy)
                 {
                     // Only the identifier enters; the static portrait and its hit box stay fixed.
@@ -154,6 +180,17 @@ namespace SwitchPack
                 }
             }
             if (direction != 0) Reveal(Label("DeckNumber"), direction * 9, 0, 0, 205);
+            UpdateLocator();
+        }
+
+        void UpdateLocator()
+        {
+            var find = Button("FindPoster");
+            int slot = catalog.IndexOf(theme.Style);
+            find.Visibility = slot >= 0 && slot / DeckSize != posterPage ? Visibility.Visible : Visibility.Collapsed;
+            if (slot < 0) return;
+            find.Content = "定位  " + (slot + 1).ToString("00");
+            find.ToolTip = "返回「" + Design.Title + "」所在页，不改变当前外观";
         }
 
         // Keep press feedback independent of the stationary image and the button hit target.
@@ -189,6 +226,11 @@ namespace SwitchPack
             mark.SetResourceReference(Border.BackgroundProperty, "Primary");
             face.Labels.Children.Add(mark);
             face.Children.Add(face.Labels);
+            // Only the tick moves on selection. The registration marks stay pinned to the image.
+            var corners = new System.Windows.Shapes.Path { Data = posterCorners, Stretch = Stretch.Fill, IsHitTestVisible = false,
+                Stroke = ColorOf("Signal"), StrokeThickness = 2, SnapsToDevicePixels = true };
+            corners.SetBinding(UIElement.VisibilityProperty, new Binding("Visibility") { Source = mark });
+            face.Children.Add(corners);
             selections.Add(mark);
             var button = new Button { Content = face, Padding = new Thickness(2), Height = Double.NaN, Margin = new Thickness(4),
                 Background = Brushes.Transparent, BorderThickness = new Thickness(2), HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -196,6 +238,17 @@ namespace SwitchPack
             System.Windows.Automation.AutomationProperties.SetName(button, design.Title);
             button.Click += (s, e) => SelectDesign(index);
             Get<UniformGrid>("Posters").Children.Add(button);
+        }
+
+        void MarkSwatches(List<Button> colors, int active)
+        {
+            for (int i = 0; i < colors.Count; ++i)
+            {
+                var button = colors[i];
+                bool selected = i == active;
+                ((Grid)button.Content).Children[0].Visibility = selected ? Visibility.Visible : Visibility.Hidden;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "已选中" : "");
+            }
         }
 
         void AddSwatch(int index, bool spark = false)
@@ -210,14 +263,34 @@ namespace SwitchPack
             else dot.Fill = ThemeDesign.Tint(designs[index].Accent, 1);
             string title = index == 0 ? "强调色跟随壁纸" : "强调色 · " + designs[index].Palette;
             if (spark) title = index == 0 ? "粒子原色" : "粒子 · " + designs[index].Palette;
-            var button = new Button { Content = dot, Width = 32, Height = 32, Padding = new Thickness(0), Background = Brushes.Transparent,
-                BorderThickness = new Thickness(2), ToolTip = title };
+            var ring = new Ellipse { Width = 29, Height = 29, StrokeThickness = 2, IsHitTestVisible = false };
+            ring.SetResourceReference(Shape.StrokeProperty, "Ink");
+            var button = new Button { Content = new Grid { Children = { ring, dot } }, Width = 32, Height = 32, Padding = new Thickness(0),
+                Tag = "pill", Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = title };
             System.Windows.Automation.AutomationProperties.SetName(button, title);
             button.Click += (s, e) =>
             {
-                if (spark) theme.ParticleColor = index;
-                else theme.Accent = index;
-                ApplyLook();
+                if (Busy || (spark ? theme.ParticleColor : theme.Accent) == index) return;
+                if (spark)
+                {
+                    theme.ParticleColor = index;
+                    MarkSwatches(sparkColors, index);
+                    UpdateParticles();
+                }
+                else
+                {
+                    theme.Accent = index;
+                    ApplyPalette();
+                }
+                ThemeStatus();
+                if (Live && !Economy)
+                {
+                    var scale = dot.RenderTransform as ScaleTransform;
+                    if (scale == null || scale.IsFrozen) dot.RenderTransform = scale = new ScaleTransform();
+                    dot.RenderTransformOrigin = new Point(.5, .5);
+                    Tween(scale, ScaleTransform.ScaleXProperty, .72, 1, 175, Decel);
+                    Tween(scale, ScaleTransform.ScaleYProperty, .72, 1, 175, Decel);
+                }
             };
             Get<UniformGrid>(spark ? "ParticleColors" : "Swatches").Children.Add(button);
             (spark ? sparkColors : accents).Add(button);
@@ -237,11 +310,21 @@ namespace SwitchPack
         void SelectDesign(int index)
         {
             if (Busy) return;
-            if (theme.Style != index) theme.Choose(index);
+            if (theme.Style == index) return; // Press feedback is independent of reapplying a theme.
+            theme.Choose(index);
             ApplyLook();
+            if (section != Section.Themes || !Live || Economy) return;
             int slot = catalog.IndexOf(index);
-            if (slot >= 0 && section == Section.Themes && Live && !Economy)
-                Reveal(selections[slot], 0, -10, 0, 200);
+            if (slot >= 0) Reveal(selections[slot], 0, -10, 0, 200);
+            // Only wipe the noninteractive preview lane, never the controls, the
+            // source image or a full-bleed background behind text.
+            if (!ShowingArt || Get<Grid>("Gallery").Width <= 0 || TargetBlocked) return;
+            var veil = Get<Border>("WallVeil");
+            veil.RenderTransformOrigin = new Point(theme.Left ? 0 : 1, 0);
+            ((Border)veil.Child).HorizontalAlignment = theme.Left ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            var wipe = (ScaleTransform)veil.RenderTransform;
+            if (wipe.IsFrozen) veil.RenderTransform = wipe = wipe.Clone();
+            Tween(wipe, ScaleTransform.ScaleXProperty, 1, 0, 225, Decel);
         }
 
         void ChooseWallpaper()
@@ -353,7 +436,7 @@ namespace SwitchPack
             if (Busy) return;
             theme.Light = !theme.Light;
             ApplyLook();
-            PageEntrance();
+            Ignite();
         }
 
         void SaveLook()
@@ -365,9 +448,8 @@ namespace SwitchPack
                 theme.Save(themeFolder);
                 savedTheme = theme.Copy();
                 badProfile = false;
+                hasSavedTheme = true;
                 ThemeStatus();
-                Status("主题已保存  ·  " + Design.Title, theme.StartMode == 0 ? "下次启动自动使用此主题。只保存在本机，不改动 SD 卡。" :
-                    theme.StartMode == 1 ? "下次启动将随机选用一款内置壁纸。" : "下次启动从收藏中随机选择，收藏不可用时显示此主题。");
             }
             catch (Exception)
             {
@@ -380,10 +462,20 @@ namespace SwitchPack
             bool unsaved = !theme.SameAs(savedTheme);
             Button("RevertTheme").IsEnabled = unsaved;
             Text("CollectionHint", Design.Title + "   /   " + (theme.Light ? "浅色" : "深色"));
+            // Keep the save state visible even when a collection or export message occupies the footer.
+            if (unsaved) SetLookBadge("预览 · 未保存", "Primary", "SignalInk");
+            else if (badProfile) SetLookBadge("读取失败", "RedBg", "Red");
+            else if (!hasSavedTheme) SetLookBadge("默认外观", "Soft", "Sub");
+            else SetLookBadge("已保存", "GreenBg", "Green");
             if (section != Section.Themes || Busy) return;
+            string startup = theme.StartMode == 1 ? "下次启动随机选用内置壁纸。" : theme.StartMode == 2 ?
+                "下次启动随机选用收藏，收藏不可用时使用保存的外观。" : "下次启动使用保存的外观。";
+            Button("SaveTheme").ToolTip = "将外观和启动方式保存到本机。" + startup;
             if (badProfile && !unsaved) Status("已使用经典外观", "本机主题文件损坏或不可用。选好外观后可以重新保存。");
-            else Status(unsaved ? "正在预览  ·  尚未保存" : "当前主题  ·  " + Design.Title,
-                unsaved ? "可切换页面查看效果。保存将记住外观及启动方式，撤销可返回上次设置。" : "调整即时预览，保存到本机。这里只改变工具外观，不修改主机主题。");
+            else if (unsaved) Status("正在预览  ·  尚未保存", theme.StartMode == 0 ?
+                "点「保存主题」记住当前外观，或点「撤销预览」还原。" : "保存后，" + startup);
+            else if (!hasSavedTheme) Status("默认外观  ·  " + Design.Title, "调整后可即时预览，点击「保存主题」保存在本机。");
+            else Status("主题已保存  ·  " + Design.Title, startup + "仅保存在本机，不改动 SD 卡。");
         }
 
         void ThemeInfo()
@@ -396,14 +488,25 @@ namespace SwitchPack
                 "详见 docs/Themes.md 和本机 themes/CREDITS.md。只导入你有权使用的本地静态图片。");
         }
 
-        void ApplyLook()
+        // A swatch changes two resource keys, not the wallpaper or the active animation clocks.
+        bool? paletteDay;
+        void ApplyPalette()
         {
+            // The hub uses fixed local brushes. Drop only that static tree on palette changes.
+            stationFocus = null;
+            stationPage = null;
+            stationField = null;
+            bool day = theme.Light, colored = Decorated || theme.Accent != 0;
             for (int i = 0; i < keys.Length; i++)
-                View.Resources[keys[i]] = theme.Light ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(light[i])) : night[keys[i]];
-            bool day = theme.Light;
+            {
+                bool secondary = keys[i] == "Blue" || keys[i] == "BlueBg";
+                if (secondary ? colored : paletteDay == day) continue;
+                View.Resources[keys[i]] = day ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(light[i])) : night[keys[i]];
+            }
+            paletteDay = day;
             // Accent is secondary: warning colours and signal/ink pairs never sample a wallpaper.
             var accent = theme.Accent == 0 ? Design : designs[theme.Accent];
-            if (Decorated || theme.Accent != 0)
+            if (colored)
             {
                 var baseColor = day ? Colors.White : ThemeDesign.Hex("1D1D1D");
                 var accentInk = day ? ThemeDesign.Mix(accent.Deep, Colors.Black, .25) : ThemeDesign.Mix(accent.Accent, Colors.White, .38);
@@ -411,6 +514,18 @@ namespace SwitchPack
                 View.Resources["Blue"] = ThemeDesign.Tint(accentInk, 1);
                 View.Resources["BlueBg"] = ThemeDesign.Tint(ThemeDesign.Mix(baseColor, accent.Glow, day ? .13 : .20), 1);
             }
+            MarkSwatches(accents, theme.Accent);
+            Button("Classic").BorderBrush = !Decorated ? ColorOf("Blue") : ColorOf("Line");
+            Button("ImportWall").BorderBrush = theme.Picture != null ? ColorOf("Blue") : ColorOf("Line");
+            Text("SampleLabel", (theme.Picture == null ? "主题配色" : "壁纸取色") + "   #" + Design.Glow.ToString().Substring(3) +
+                (theme.Accent == 0 ? "   ·   跟随壁纸" : "   ·   固定强调色"));
+        }
+
+        void ApplyLook()
+        {
+            ApplyPalette();
+            if (stationPlate != null && stationPlate.Design != Design) stationPlate = null;
+            bool day = theme.Light;
             PlateColor();
             Button("Theme").Content = day ? "\uE708" : "\uE706";
             Button("LightMode").Content = day ? "切到深色" : "切到浅色";
@@ -423,12 +538,14 @@ namespace SwitchPack
             {
                 bool active = i == selected;
                 selections[i].Visibility = active ? Visibility.Visible : Visibility.Hidden;
-                ((Button)posters.Children[i]).BorderBrush = active ? ColorOf("Blue") : Brushes.Transparent;
+                var tile = (Button)posters.Children[i];
+                tile.BorderBrush = active ? ColorOf("Ink") : Brushes.Transparent;
+                var serial = ((PosterFace)tile.Content).Number;
+                serial.Background = active ? ColorOf("Signal") : ThemeDesign.Tint(ThemeDesign.Hex("141414"), .86);
+                serial.Foreground = active ? ColorOf("SignalInk") : Brushes.White;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(tile, active ? "已选中" : "");
             }
-            for (int i = 0; i < accents.Count; ++i)
-                accents[i].BorderBrush = i == theme.Accent ? ColorOf("Blue") : Brushes.Transparent;
-            Button("Classic").BorderBrush = !Decorated ? ColorOf("Blue") : ColorOf("Line");
-            Button("ImportWall").BorderBrush = theme.Picture != null ? ColorOf("Blue") : ColorOf("Line");
+            UpdateLocator();
             Button("ViewWall").IsEnabled = Decorated;
             Get<StackPanel>("GlassControls").IsEnabled = Decorated;
             Get<StackPanel>("GlassControls").Opacity = Decorated ? 1 : .46;
@@ -469,16 +586,21 @@ namespace SwitchPack
             var size = stage.RenderSize;
             double w = size.Width;
             LayoutNavigation(w > 0 ? w + 2 : View.Width);
+            // Keep the framing hint above the fixed footer on short windows.
+            Get<Viewbox>("FramePreviewBox").MaxHeight = Math.Max(150, Math.Min(218, size.Height - 238));
             bool station = section == Section.Maintenance;
             bool showcase = station && (!Decorated || theme.Showcase);
             // Keep the diagnostic sheet full-width. Give other workspaces a separate lane only if space permits.
             double gallery = ShowingArt && section != Section.Games && w >= 1060 ? Math.Min(w * .26, w - 886) : 0;
-            if (station) gallery = w < 855 ? 0 : Math.Max(0, Math.Min(w * .477, w - 524));
+            if (station) gallery = StationLane(w);
             var lane = Get<Grid>("Gallery");
             lane.Visibility = gallery > 0 ? Visibility.Visible : Visibility.Collapsed;
-            lane.Width = gallery;
-            // The pane can change width without the window resizing (e.g. hub -> studio).
-            ((DockPanel)lane.Parent).InvalidateMeasure();
+            if (lane.Width != gallery)
+            {
+                lane.Width = gallery;
+                // A page change can alter the lane without a resize.
+                ((DockPanel)lane.Parent).InvalidateMeasure();
+            }
             Get<Grid>("Cover").Visibility = station && gallery > 0 ? Visibility.Visible : Visibility.Collapsed;
             var chooser = Get<StackPanel>("CoverChooser");
             chooser.HorizontalAlignment = theme.Left ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -507,7 +629,7 @@ namespace SwitchPack
                 ((Border)ticks.Children[i]).Background = i == marker ? ColorOf("Signal") : Brushes.Gray;
             UpdateAmbient();
             DockPanel.SetDock(Get<Grid>("Gallery"), theme.Left ? Dock.Left : Dock.Right);
-            Text("LayoutLabel", ShowingArt && gallery == 0 ? "布局 · 窄窗收起" : "壁纸布局");
+            Text("LayoutLabel", !Decorated ? "布局 · 纯色" : ShowingArt && gallery == 0 ? "工坊侧栏收起" : "壁纸布局");
             Get<Border>("ArtCaption").Visibility = gallery > 156 ? Visibility.Visible : Visibility.Collapsed;
             PlaceBuddy();
             Text("ArtTitle", Design.Title);
@@ -519,6 +641,8 @@ namespace SwitchPack
             if (!Decorated || w < 1 || size.Height < 1 || showcase || section == Section.Games)
             {
                 editor.Fill = sky.Fill = frost.Fill = Get<Rectangle>("Shade").Fill = null;
+                wallTravel = new Vector();
+                RefreshFraming();
                 Get<Border>("FrostMask").CacheMode = null;
                 UpdateParticles();
                 return;
@@ -529,12 +653,10 @@ namespace SwitchPack
                 Text("CoverTitle", Design.Title);
                 Text("CoverDetail", "全幅铺满    /    主题工坊");
             }
-            var image = wallpaperFilter.Filter(Original, theme.Brightness, theme.Saturation);
-            editor.Width = w;
+            editor.Width = size.Width;
             editor.Height = size.Height;
-            editor.Fill = sky.Fill = frost.Fill = Design.Wallpaper(size, station ? 0 : gallery, 0, theme, image, out travel);
-            horizontal.IsEnabled = travel.X > .5;
-            vertical.IsEnabled = travel.Y > .5;
+            RenderComposition(size, station ? 0 : gallery);
+            RefreshFraming();
             // One frosted layer under the controls. Only the chosen showcase lane stays sharp.
             var mask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
             if (theme.Left)
@@ -553,6 +675,28 @@ namespace SwitchPack
             Get<Rectangle>("Shade").OpacityMask = gallery > 0 ? mask : null;
             UpdateBlur();
             UpdateParticles();
+        }
+
+        // Cropping does not change the layout, mask, particles, tabs or device status.
+        // Share the exact frozen brush with both the sharp layer and the blurred layer.
+        void RefreshComposition()
+        {
+            var size = Get<Grid>("Stage").RenderSize;
+            if (section != Section.Themes || !Decorated || size.Width < 1 || size.Height < 1)
+            {
+                DrawScenery();
+                return;
+            }
+            RenderComposition(size, Get<Grid>("Gallery").Width);
+            RefreshCrop(size);
+        }
+
+        Vector wallTravel;
+        void RenderComposition(Size size, double gallery)
+        {
+            var image = wallpaperFilter.Filter(Original, theme.Brightness, theme.Saturation);
+            Get<Rectangle>("EditorSurface").Fill = Get<Rectangle>("Sky").Fill = Get<Rectangle>("Frost").Fill =
+                Design.Wallpaper(size, gallery, 0, theme, image, out wallTravel);
         }
 
         void UpdateBlur()

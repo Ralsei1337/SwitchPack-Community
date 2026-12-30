@@ -41,6 +41,16 @@ namespace SwitchPack
             }
         }
 
+        void SetLookBadge(string text, string fill, string ink)
+        {
+            var lookBadge = Label("LookBadge");
+            if (lookBadge.Text == text) return;
+            lookBadge.Text = text;
+            lookBadge.SetResourceReference(TextBlock.BackgroundProperty, fill);
+            lookBadge.SetResourceReference(TextBlock.ForegroundProperty, ink);
+            System.Windows.Automation.AutomationProperties.SetItemStatus(Button("SaveTheme"), text);
+        }
+
         void InitStudio()
         {
             foreach (Studio page in Enum.GetValues(typeof(Studio)))
@@ -70,15 +80,20 @@ namespace SwitchPack
             On("ReadLook", () => PickLook(false));
             On("WriteLook", () => PickLook(true));
             On("ClearFrame", () => { theme.ResetFrame(); ApplyLook(); });
-            zoom = MakeRange("ZoomControl", "缩放", 50, 250, "%", v => { theme.Zoom = v; DrawScenery(); });
-            horizontal = MakeRange("HorizontalControl", "水平位置", -100, 100, "", v => { theme.PanX = v; DrawScenery(); });
-            vertical = MakeRange("VerticalControl", "垂直位置", -100, 100, "", v => { theme.PanY = v; DrawScenery(); });
+            On("FrameMode", () => {
+                if (Busy) return;
+                proofRequested = !proofRequested;
+                RefreshFraming();
+            });
+            zoom = MakeRange("ZoomControl", "缩放", 50, 250, "%", v => { theme.Zoom = v; RefreshComposition(); });
+            horizontal = MakeRange("HorizontalControl", "水平位置", -100, 100, "", v => { theme.PanX = v; RefreshComposition(); });
+            vertical = MakeRange("VerticalControl", "垂直位置", -100, 100, "", v => { theme.PanY = v; RefreshComposition(); });
             brightness = MakeRange("LightControl", "亮度", 40, 160, "%", v => { theme.Brightness = v; DeferTone(); });
             saturation = MakeRange("ColorControl", "饱和度", 0, 200, "%", v => { theme.Saturation = v; DeferTone(); });
-            density = MakeRange("DensityControl", "粒子密度", 20, 180, "%", v => { theme.Density = v; MotionLabel(); UpdateParticles(true); });
+            density = MakeRange("DensityControl", "粒子密度", 20, 180, "%", v => { theme.Density = v; MotionLabel(); UpdateParticles(); });
             BindSwitch("Eco", value => { theme.Eco = value; UpdateBlur(); });
             for (int i = 0; i <= 6; ++i) AddSwatch(i, true);
-            tones.Tick += (s, e) => { tones.Stop(); DrawScenery(); };
+            tones.Tick += (s, e) => { tones.Stop(); RefreshComposition(); };
             View.Closed += (s, e) => tones.Stop();
             var surface = Get<Rectangle>("EditorSurface");
             surface.MouseLeftButtonDown += (s, e) =>
@@ -102,7 +117,7 @@ namespace SwitchPack
                 zoom.Value += Math.Sign(e.Delta) * 5;
                 e.Handled = true;
             };
-            Get<Canvas>("SampleSparks").SizeChanged += (s, e) => UpdateParticles(true);
+            Get<Canvas>("SampleSparks").SizeChanged += (s, e) => UpdateParticles();
         }
 
         void OpenStudio(Studio target)
@@ -112,10 +127,15 @@ namespace SwitchPack
             studio = target;
             PaintStudio();
             if (target == Studio.Looks) ListLooks();
-            PlaceGliders(true);
-            if (target != before) Reveal(Get<Grid>(target + "Panel"), (int)target > (int)before ? 22 : -22, 0, 0, 300);
+            if (target == Studio.Frame || before == Studio.Frame) RefreshFraming();
+            if (target != before)
+            {
+                SettleReveal(Get<Grid>(before + "Panel"));
+                AlignStudio(true);
+                Reveal(Get<Grid>(target + "Panel"), (int)target > (int)before ? 14 : -14, 0, 0, 220);
+            }
             Get<ScrollViewer>("ThemeViewport").ScrollToTop();
-            UpdateParticles(true);
+            UpdateParticles();
         }
 
         void PaintStudio()
@@ -134,7 +154,13 @@ namespace SwitchPack
         void SyncEditor()
         {
             PaintStudio();
-            Get<ComboBox>("WallLayout").SelectedIndex = theme.Showcase ? (theme.Left ? 1 : 0) : 2;
+            var layout = Get<ComboBox>("WallLayout");
+            layout.SelectedIndex = theme.Showcase ? (theme.Left ? 1 : 0) : 2;
+            string help = Decorated ? "右侧展示：人物或壁纸在右，工具在左。左侧展示则相反。\n" +
+                "全幅铺满：壁纸作为整页背景。窄窗只收起工坊侧栏，主页仍按所选方向展示。\nAlt + ↓ 展开，↑ / ↓ 选择，Enter 确认。" :
+                "经典纯色不显示壁纸。选用或导入壁纸后即可切换布局。";
+            layout.ToolTip = help;
+            System.Windows.Automation.AutomationProperties.SetHelpText(layout, help);
             Get<ComboBox>("StartupLook").SelectedIndex = theme.StartMode;
             Get<ToggleButton>("Eco").IsChecked = theme.Eco;
             density.Value = theme.Density;
@@ -151,18 +177,72 @@ namespace SwitchPack
             controls.Opacity = canEdit ? 1 : .45;
             Get<Rectangle>("EditorSurface").Cursor = canEdit ? Cursors.SizeAll : Cursors.Arrow;
             Get<Ellipse>("SampleColor").Fill = ThemeDesign.Tint(Design.Glow, 1);
-            Text("SampleLabel", (theme.Picture == null ? "主题配色" : "壁纸取色") + "   #" + Design.Glow.ToString().Substring(3) +
-                (theme.Accent == 0 ? "   ·   跟随壁纸" : "   ·   固定强调色"));
-            Text("FrameHint", !canEdit ? "选择带插画的主题或导入本地壁纸后即可编辑。" : theme.Picture == null ?
-                "拖动上图调整位置，滚轮缩放。右侧可切换布局。" : "拖动构图，滚轮缩放。放大后可移动裁切范围。" );
-            for (int i = 0; i < sparkColors.Count; ++i)
-                sparkColors[i].BorderBrush = i == theme.ParticleColor ? ColorOf("Blue") : Brushes.Transparent;
+            MarkSwatches(sparkColors, theme.ParticleColor);
+        }
+
+        // Proofing is a viewing mode, not another wallpaper setting. The static
+        // preview and the live hub share the same crop, canvas dimensions and side.
+        bool proofRequested;
+        void RefreshFraming()
+        {
+            var size = Get<Grid>("Stage").RenderSize;
+            double lane = StationLane(size.Width);
+            bool eligible = ShowingArt && lane > 0 && size.Height > 0;
+            bool proof = proofRequested && eligible && studio == Studio.Frame && section == Section.Themes;
+            var mode = Button("FrameMode");
+            mode.IsEnabled = eligible;
+            mode.Content = proof ? "返回工坊构图" : "主页取景";
+            mode.Background = ColorOf(proof ? "Signal" : "Inner");
+            mode.Foreground = ColorOf(proof ? "SignalInk" : "Ink");
+            mode.ToolTip = eligible ? "在工坊构图和维护中枢静态取景间切换，不改变保存状态" : "选择左侧或右侧展示布局后可预览主页取景";
+            var screen = Get<DockPanel>("FrameProof");
+            screen.Visibility = proof ? Visibility.Visible : Visibility.Collapsed;
+            if (proof)
+            {
+                var edge = Get<Grid>("ProofLane");
+                edge.Width = lane;
+                DockPanel.SetDock(edge, theme.Left ? Dock.Left : Dock.Right);
+            }
+            else Get<Rectangle>("ProofMap").Fill = Get<Rectangle>("ProofArt").Fill = null;
+            RefreshCrop(size);
+            if (studio == Studio.Frame)
+                Text("FrameHint", proof ? (theme.Left ? "左侧展示" : "右侧展示") + "  /  主页静态取景 · 工具区为示意" + (Original == null ? "" : "，可拖动调整，滚轮缩放。") :
+                    Original == null ? "选择带插画的主题或导入本地壁纸后即可编辑。" : theme.Showcase ?
+                    "拖动调整位置，滚轮缩放。点「主页取景」核对人物在首页的位置。" : "全幅铺满 · 拖动构图，滚轮缩放。放大后可移动裁切范围。");
+        }
+
+        // Panning only changes the image and available travel, not the proof layout.
+        void RefreshCrop(Size size)
+        {
+            travel = wallTravel;
+            if (Get<DockPanel>("FrameProof").Visibility == Visibility.Visible)
+            {
+                var plate = ComposeStation(StationLane(size.Width), size.Height);
+                Get<Rectangle>("ProofMap").Fill = plate.Back;
+                Get<Rectangle>("ProofArt").Fill = plate.Front;
+                travel = plate.Travel;
+            }
+            horizontal.IsEnabled = travel.X > .5;
+            vertical.IsEnabled = travel.Y > .5;
         }
 
         void DragFrame(Vector delta)
         {
-            if (travel.X > .5) horizontal.Value = Math.Round(originX + delta.X * 100 / travel.X);
-            if (travel.Y > .5) vertical.Value = Math.Round(originY + delta.Y * 100 / travel.Y);
+            if (syncing || Busy) return;
+            // Commit both axes together. A diagonal mouse move needs one composition, not two.
+            int x = theme.PanX, y = theme.PanY;
+            syncing = true;
+            try
+            {
+                if (travel.X > .5) horizontal.Value = Math.Round(originX + delta.X * 100 / travel.X);
+                if (travel.Y > .5) vertical.Value = Math.Round(originY + delta.Y * 100 / travel.Y);
+                theme.PanX = (int)horizontal.Value;
+                theme.PanY = (int)vertical.Value;
+            }
+            finally { syncing = false; }
+            if (theme.PanX == x && theme.PanY == y) return;
+            RefreshComposition();
+            ThemeStatus();
         }
 
         void DeferTone()

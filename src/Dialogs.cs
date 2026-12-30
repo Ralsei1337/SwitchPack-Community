@@ -81,7 +81,7 @@ namespace SwitchPack
 
         void DrawDialogTick(CheckBox check)
         {
-            if (!DialogMotion || !check.IsVisible || check.Template == null) return;
+            if (!DialogActive(check) || check.Template == null) return;
             var tick = check.Template.FindName("tick", check) as UIElement;
             if (tick == null) return;
             // Both strokes travel right. Reveal the fixed path without remeasuring its pen
@@ -210,7 +210,7 @@ namespace SwitchPack
         {
             if (!button.IsVisible || button.Template == null) return;
             bool active = button.IsEnabled && (over || button.IsKeyboardFocused);
-            bool animate = !initial && button.IsEnabled && DialogMotion;
+            bool animate = !initial && button.IsEnabled && DialogActive(button);
             var rim = button.Template.FindName("rim", button) as Border;
             if (rim != null) DecisionAccent(rim, UIElement.OpacityProperty, active ? 1 : .68, animate, unlock);
 
@@ -260,15 +260,40 @@ namespace SwitchPack
 
         bool DialogMotion { get { return CanAnimate && !Economy && !Busy; } }
 
-        void RevealDialogPart(FrameworkElement item, int delay, bool vertical = false)
+        bool DialogActive(FrameworkElement item)
         {
-            // ShowDialog deactivates the owner, so Reveal's Live guard cannot drive this window.
-            if (!DialogMotion || !item.IsVisible) return;
+            // ShowDialog deactivates the owner; check the actual window, not the shell's Live flag.
+            if (!DialogMotion || !item.IsVisible) return false;
+            var window = item as Window ?? Window.GetWindow(item);
+            return window != null && window.IsActive && window.WindowState != WindowState.Minimized;
+        }
+
+        void DialogIntro(Window window, Action play, params FrameworkElement[] parts)
+        {
+            RoutedEventHandler enter = null;
+            enter = (s, e) =>
+            {
+                window.Loaded -= enter;
+                if (!DialogActive(window)) return;
+                play();
+                // Settle only this window's decoration, never the owner's clocks or live controls.
+                EventHandler settle = (sender, args) =>
+                {
+                    foreach (var key in motions.Keys.Where(k => parts.Any(p => k.Item1 == p || k.Item1 == p.RenderTransform)).ToArray())
+                        ClearMotion(key);
+                };
+                window.Deactivated += settle;
+                window.Closed += settle;
+            };
+            window.Loaded += enter;
+        }
+
+        void RevealDialogPart(FrameworkElement item, int delay)
+        {
+            if (!DialogActive(item)) return;
             var shift = item.RenderTransform as TranslateTransform;
             if (shift == null || shift.IsFrozen) item.RenderTransform = shift = new TranslateTransform();
-            var axis = vertical ? TranslateTransform.YProperty : TranslateTransform.XProperty;
-            double from = vertical ? 6 : -8;
-            Tween(shift, axis, from, 0, 260, Decel, delay);
+            Tween(shift, TranslateTransform.XProperty, -8, 0, 260, Decel, delay);
             Tween(item, UIElement.OpacityProperty, .25, 1, 210, Decel, delay);
         }
 
@@ -302,23 +327,35 @@ namespace SwitchPack
             }
 
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 10, 0) };
-            var marker = new StackPanel { Orientation = Orientation.Horizontal };
+            var marker = new DockPanel { IsHitTestVisible = false };
             // Small print registration, never a status or a progress indicator.
             foreach (string code in new[] { "FF00F0", "FFFA00", "00FFA2" })
                 marker.Children.Add(new Border { Background = new SolidColorBrush(ThemeDesign.Hex(code)),
                     Width = code == "00FFA2" ? 24 : 6, Height = 3, VerticalAlignment = VerticalAlignment.Center });
             marker.Children.Add(new TextBlock { Text = "SWITCHPACK   /   " + label, FontFamily = WideFace,
-                FontSize = 11.5, Foreground = ColorOf("RailSub"), Margin = new Thickness(10, 0, 0, 0) });
+                FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = ColorOf("RailSub"), Margin = new Thickness(10, 0, 0, 0) });
             titles.Children.Add(marker);
-            titles.Children.Add(new TextBlock { Text = window.Title, ToolTip = window.Title, TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = ColorOf("RailInk"), FontSize = 24, FontWeight = FontWeights.Bold, Margin = new Thickness(-1, 1, 0, 0) });
+            var heading = new DockPanel { Margin = new Thickness(0, 1, 0, 0) };
+            if (!SystemParameters.HighContrast)
+                heading.Children.Add(new Border { Width = 4, Height = 22, Background = ColorOf("Signal"), Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false });
+            heading.Children.Add(new TextBlock { Text = window.Title, ToolTip = window.Title, TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = ColorOf("RailInk"), FontSize = 24, FontWeight = FontWeights.Bold });
+            // The title takes priority; only unused width gets the same hatch as the tool switcher.
+            var hatch = new Border { Height = 10, Background = ColorOf("Etch"), Margin = new Thickness(14, 0, 6, 0), IsHitTestVisible = false };
+            if (!SystemParameters.HighContrast) heading.Children.Add(hatch);
+            titles.Children.Add(heading);
             row.Children.Add(titles);
             if (DialogMotion)
-                window.Loaded += (s, e) =>
+            {
+                // Retract the cover, not the stripes: keep their pitch constant at every DPI.
+                var cover = new Border { Background = ColorOf("Rail"), RenderTransformOrigin = new Point(1, .5), RenderTransform = new ScaleTransform(0, 1) };
+                hatch.Child = cover;
+                DialogIntro(window, () =>
                 {
-                    PopSurface(titles, 300);
-                    RevealDialogPart(marker, 45);
-                };
+                    RevealDialogPart(marker, 0);
+                    if (hatch.ActualWidth > 0) Tween(cover.RenderTransform, ScaleTransform.ScaleXProperty, 1, 0, 235, Decel, 25);
+                }, marker, cover);
+            }
             return new Border { Height = 74, Background = ColorOf("Rail"), Padding = new Thickness(0, 0, 9, 0), Child = row };
         }
 
@@ -380,12 +417,15 @@ namespace SwitchPack
                     init(apply);
             }
 
-            var shortcut = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            shortcut.Children.Add(new Border { CornerRadius = new CornerRadius(2), BorderBrush = ColorOf("Sub"), BorderThickness = new Thickness(1),
+            var shortcut = new DockPanel { VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+            shortcut.Children.Add(new Border { CornerRadius = new CornerRadius(2), BorderBrush = ColorOf("Sub"),
+                Background = ColorOf("Card"), BorderThickness = new Thickness(1, 1, 1, 2),
                 Padding = new Thickness(6, 1, 6, 2), Child = new TextBlock { Text = "Esc", FontFamily = new FontFamily("Consolas"),
                     FontSize = 12, Foreground = ColorOf("Sub") } });
             shortcut.Children.Add(new TextBlock { Text = "关闭", Foreground = ColorOf("Sub"), FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            var guide = new Border { Height = 1, Background = ColorOf("Line"), Margin = new Thickness(14, 0, 6, 0) };
+            shortcut.Children.Add(guide);
             bar.Children.Add(shortcut);
             bar.SizeChanged += (s, e) => shortcut.Visibility = e.NewSize.Width >= footer.DesiredSize.Width + 92 ? Visibility.Visible : Visibility.Collapsed;
             var bottom = new Border { BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = ColorOf("Line"),
@@ -399,6 +439,7 @@ namespace SwitchPack
             {
                 var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+                scroll.PreviewMouseWheel += WheelInput;
                 if (main is TextBlock && action != null)
                 {
                     // Single-paragraph prompts cover irreversible edits and sharing a whole wallpaper.
@@ -412,7 +453,7 @@ namespace SwitchPack
             }
             else
                 content.Child = main;
-            body.Children.Add(DialogSurface(d, content, shortcut));
+            body.Children.Add(DialogSurface(d, content, guide));
             if (form && !SystemParameters.HighContrast)
             {
                 // Use the requested height as an initial cap, not a permanent constraint on resizing.
@@ -438,21 +479,72 @@ namespace SwitchPack
             return d;
         }
 
+        // Capture only the frame bounds while both HWNDs still exist. Closing is
+        // never deferred and the result is not held for an animation callback.
+        Rect DialogBounds(Window dialog)
+        {
+            var stage = Get<Grid>("Stage");
+            if (!DialogMotion || !stage.IsVisible || !dialog.IsVisible || dialog.WindowState == WindowState.Minimized ||
+                PresentationSource.FromVisual(dialog) == null || PresentationSource.FromVisual(stage) == null) return Rect.Empty;
+            try
+            {
+                var a = stage.PointFromScreen(dialog.PointToScreen(new Point()));
+                var b = stage.PointFromScreen(dialog.PointToScreen(new Point(dialog.ActualWidth, dialog.ActualHeight)));
+                return Rect.Intersect(new Rect(a,b), new Rect(stage.RenderSize));
+            }
+            // A detached window or disappearing display must never prevent dismissal.
+            catch (InvalidOperationException) { return Rect.Empty; }
+            catch (System.ComponentModel.Win32Exception) { return Rect.Empty; }
+        }
+
+        Border FrameCorner(bool right, bool bottom)
+        {
+            return new Border { Width = 17, Height = 10, BorderBrush = ColorOf("Ink"), IsHitTestVisible = false,
+                HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+                VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Top,
+                BorderThickness = new Thickness(right ? 0 : 2, bottom ? 0 : 2, right ? 2 : 0, bottom ? 2 : 0) };
+        }
+
+        void RetractDialog(Rect bounds)
+        {
+            if (bounds.Width < 90 || bounds.Height < 64 || !Live || Economy || TargetBlocked || Switching) return;
+            var echo = Get<Grid>("DialogReturn");
+            if (echo.Children.Count == 0)
+                for (int i = 0; i < 4; i++) echo.Children.Add(FrameCorner(i % 2 != 0, i >= 2));
+            foreach (Border corner in echo.Children) corner.BorderBrush = ColorOf("Ink");
+            Canvas.SetLeft(echo, bounds.X);
+            Canvas.SetTop(echo, bounds.Y);
+            echo.Width = bounds.Width;
+            echo.Height = bounds.Height;
+            var scale = new ScaleTransform();
+            echo.RenderTransform = scale;
+            // Only four non-interactive corners retract on the owner, never a snapshot of the dialog.
+            Tween(scale, ScaleTransform.ScaleXProperty, 1, 1 - 24 / bounds.Width, 175, Decel);
+            Tween(scale, ScaleTransform.ScaleYProperty, 1, 1 - 20 / bounds.Height, 175, Decel);
+            Tween(echo, UIElement.OpacityProperty, .52, 0, 175, Wipe);
+        }
+
         bool PresentDialog(Window d)
         {
             d.Owner = View;
+            var page = section;
+            Rect bounds = Rect.Empty;
+            d.Closing += (sender, e) => bounds = DialogBounds(d);
+            bool result;
             modal = true;
             try
             {
-                return d.ShowDialog() == true;
+                result = d.ShowDialog() == true;
             }
             finally
             {
                 modal = false;
             }
+            if (section == page && View.IsActive && !bounds.IsEmpty) RetractDialog(bounds);
+            return result;
         }
 
-        FrameworkElement DialogSurface(Window window, Border content, FrameworkElement shortcut)
+        FrameworkElement DialogSurface(Window window, Border content, FrameworkElement guide)
         {
             if (!DialogMotion) return content;
             // Scale the plate behind the form, never the chrome, warnings or live hit targets.
@@ -460,11 +552,24 @@ namespace SwitchPack
             var plate = new Border { Background = ColorOf("Card"), IsHitTestVisible = false };
             layers.Children.Add(plate);
             layers.Children.Add(content);
-            window.Loaded += (s, e) =>
+            // The matching registration marks sit entirely inside the content padding.
+            var first = FrameCorner(false, false);
+            var last = FrameCorner(true, true);
+            first.Margin = last.Margin = new Thickness(7, 5, 7, 5);
+            first.Opacity = last.Opacity = .42;
+            layers.Children.Add(first);
+            layers.Children.Add(last);
+            DialogIntro(window, () =>
             {
-                PopSurface(plate, 300);
-                RevealDialogPart(shortcut, 90, vertical: true);
-            };
+                PopSurface(plate, 235);
+                first.RenderTransform = new TranslateTransform();
+                last.RenderTransform = new TranslateTransform();
+                Tween(first.RenderTransform, TranslateTransform.XProperty, 11, 0, 185, Decel, 24);
+                Tween(last.RenderTransform, TranslateTransform.XProperty, -11, 0, 185, Decel, 56);
+                if (!guide.IsVisible || guide.ActualWidth <= 0) return;
+                guide.RenderTransform = new ScaleTransform();
+                Tween(guide.RenderTransform, ScaleTransform.ScaleXProperty, 0, 1, 205, Decel, 55);
+            }, plate, guide, first, last);
             return layers;
         }
 
@@ -494,7 +599,7 @@ namespace SwitchPack
             tools.Children.Add(SearchPrompt(search, "查找章节，例如：回退、备份、快捷键"));
             Top(root, tools);
             var count = ToolText("", "RailInk", 13, true);
-            Top(root, DialogBand("SwitchPack Community  /  3.0.0-rc.5", count));
+            Top(root, DialogBand("SwitchPack Community  /  3.0.0-rc.6", count));
             var articles = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = articles };

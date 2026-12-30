@@ -109,6 +109,7 @@ namespace SwitchPack
         public void PreviewThemes(string scratch)
         {
             var original = savedTheme;
+            PreviewSavedLayout(Safe.Join(scratch, "layout"));
             Click(Button("Palette"));
             Safe.Need(section == Section.Themes && Button("Apply").Visibility == Visibility.Collapsed && !Button("Undo").IsEnabled, "themes are isolated from deployment");
             var all = Get<UniformGrid>("Posters").Children.OfType<Button>().ToArray();
@@ -116,6 +117,7 @@ namespace SwitchPack
             Safe.Need(all.Length == catalog.Count && accents.Count == 7 && PageCount >= 1, "theme and accent controls");
             ShowDeck(0, 0);
             Draw("operator-index.png", 1236, 790);
+            Safe.Need(Label("LookBadge").Text == "默认外观" && !hasSavedTheme, "no false saved label on first launch");
             if (Design.IsOperator && Original != null)
             {
                 var d = WallpaperDialog();
@@ -196,7 +198,9 @@ namespace SwitchPack
             motion.IsChecked = false;
             Click(motion);
             Safe.Need(!CanAnimate && !pick.IsEnabled && theme.Accent == 4 && !Directory.Exists(themeFolder), "motion master switch and no implicit saving");
+            Safe.Need(Label("LookBadge").Text.Contains("未保存"), "draft badge");
             Click(Button("SaveTheme"));
+            Safe.Need(Label("LookBadge").Text == "已保存" && hasSavedTheme, "saved badge after explicit commit");
             bool broken;
             Safe.Need(ThemeProfile.Load(themeFolder, original, out broken).SameAs(theme) && !broken && File.Exists(Path.Combine(themeFolder, ThemeProfile.Name)), "explicit preference commit");
             Click(Button("Classic"));
@@ -251,6 +255,30 @@ namespace SwitchPack
             Navigate(Section.Home);
             SelectDesign(0);
             theme.Showcase = true;
+        }
+
+        // This profile belongs only to the synthetic test area. Saving the defaults
+        // is different from never saving; changing the live preview must not commit it.
+        void PreviewSavedLayout(string scratch)
+        {
+            var setup = new Shell(scratch, () => new FakeAudio());
+            setup.Navigate(Section.Themes);
+            Click(setup.Button("SaveTheme"));
+            var editor = new Shell(scratch, () => new FakeAudio());
+            editor.Navigate(Section.Themes);
+            Safe.Need(editor.hasSavedTheme && editor.Label("LookBadge").Text == "已保存", "explicitly saved defaults survive reload");
+            editor.SelectDesign(catalog.Contains(ThemeProfile.FirstOperator) ? ThemeProfile.FirstOperator : 1);
+            var selector = editor.Get<ComboBox>("WallLayout");
+            selector.SelectedIndex = 0;
+            Click(editor.Button("SaveTheme"));
+            selector.SelectedIndex = 1;
+            Safe.Need(editor.theme.Left && editor.Label("LookBadge").Text.Contains("未保存"), "opposite side is only a draft");
+            var reopened = new Shell(scratch, () => new FakeAudio());
+            reopened.Navigate(Section.Maintenance);
+            reopened.Draw("signal-right-small.png", 940, 540);
+            Safe.Need(!reopened.theme.Left && reopened.theme.Showcase && DockPanel.GetDock(reopened.Get<Grid>("Gallery")) == Dock.Right &&
+                reopened.Get<ComboBox>("WallLayout").SelectedIndex == 0, "actual right-hand gallery matches saved side");
+            Console.WriteLine("PASS UI: saved defaults, unsaved opposite draft and right-hand restart on a compact hub");
         }
 
         void PreviewStudio(string scratch)
@@ -322,6 +350,45 @@ namespace SwitchPack
             Click(Button("ResetTheme"));
             Click(Button("BrowseTab"));
             Console.WriteLine("PASS UI: studio tabs, editor, layout, named presets, portable drafts, eco mode, seven independent effects");
+        }
+
+        public void PreviewShares()
+        {
+            var source = plan;
+            var summary = Get<Border>("SummaryPanel");
+            Action inspect = () =>
+            {
+                for (int i = 0; i < 5; ++i)
+                {
+                    int count = source.Count((ActionKind)i);
+                    var track = Get<Border>("ShareTrack" + i);
+                    double width = Get<Border>("Share" + i).RenderTransform.Value.M11;
+                    var parent = (FrameworkElement)track.Parent;
+                    Safe.Need(track.ActualHeight == 3 && track.ActualWidth > 90 && track.Visibility == Visibility.Visible &&
+                        track.TranslatePoint(new Point(0, 3), parent).Y <= parent.ActualHeight &&
+                        track.TranslatePoint(new Point(0, 3), summary).Y < summary.ActualHeight &&
+                        Math.Abs(width * source.Items.Count - count) < .001 && Label("M" + i).Text == count.ToString("N0"),
+                        "visible and proportionate entry share " + i);
+                }
+            };
+            inspect();
+            Draw("flow-workbench-small.png", 940, 540); inspect();
+            Get<ScrollViewer>("Viewport").ScrollToBottom(); Draw("flow-review-small.png", 940, 540); inspect();
+            Get<ScrollViewer>("Viewport").ScrollToTop();
+            plan = new Plan { Input = package }; Paint();
+            Safe.Need(Label("M1").Text == "—" && Label("M2").Text == "—" && Label("M0Hint").Text == "候选文件" &&
+                Get<Border>("ShareTrack0").Visibility != Visibility.Visible && !Button("Apply").IsEnabled, "no invented offline shares");
+            var prior = theme.Copy(); theme.Motion = true; theme.Eco = false; motionSurface = true; MotionPolicy();
+            plan = source; Paint(); SeekMotion(56);
+            var bar = Get<Border>("Share0").RenderTransform;
+            if (Live && !Economy) Safe.Need(bar.Value.M11 > 0 && bar.Value.M11 < source.Count(ActionKind.Add) / (double)source.Items.Count,
+                "plan shares animate to the real counts");
+            double before = bar.Value.M11;
+            Paint(); Safe.Need(before == bar.Value.M11, "unchanged repaint preserves progress");
+            motionSurface = false; theme = prior; MotionPolicy();
+            Draw("flow-workbench.png", 1236, 790); inspect();
+            Safe.Need(!bar.HasAnimatedProperties && Button("Apply").IsEnabled, "interruption settles share without affecting authorization");
+            Console.WriteLine("PASS UI: FLOW workbench counts and bars, partial plans, compact viewport and interruption");
         }
 
         public void PreviewTools()
@@ -670,7 +737,11 @@ namespace SwitchPack
             var savedPlan = plan;
             Navigate(Section.Maintenance);
             Draw("toolbox.png", 1236, 790);
+            var indices = Visuals<TextBlock>(Get<ContentControl>("ToolsBody")).Where(t => t.Name == "TileIndex").ToList();
+            Safe.Need(indices.Select(t => t.Text).SequenceEqual(new[] { "01", "02", "03", "04", "05", "06" }) &&
+                indices.All(t => t.Visibility == Visibility.Visible && !t.IsHitTestVisible), "numbered tool annotations");
             Draw("toolbox-small.png", 940, 540);
+            Safe.Need(indices.All(t => t.Visibility == Visibility.Collapsed), "compact tool tiles drop the numbers");
             Safe.Need(navigation.Count == 12 && !Button("Apply").IsEnabled && !Button("Undo").IsEnabled, "maintenance is isolated from card writes");
             var body = Get<ContentControl>("ToolsBody");
             var tiles = Visuals<Button>(body).Where(b => Titles.Contains(System.Windows.Automation.AutomationProperties.GetName(b))).ToArray();
@@ -734,6 +805,12 @@ namespace SwitchPack
             RenderSection();
             Draw("game-trial.png", 1236, 790);
             Draw("game-small.png", 940, 540);
+            Safe.Need(Visuals<TextBlock>(body).Any(t => t.Text.Contains("正常 1  /  仍异常 1") && t.ActualWidth > 0),
+                "compact footer counts actual successful and failed trials");
+            check.Record(0, true); RenderSection(); ((FrameworkElement)View.Content).UpdateLayout();
+            Safe.Need(check.Trials.Count == 2 && Visuals<TextBlock>(body).Any(t => t.Text.Contains("正常 2  /  仍异常 0")),
+                "overwriting a condition replaces its result, never increments the total");
+            check.Record(0, false); RenderSection(); ((FrameworkElement)View.Content).UpdateLayout();
             Safe.Need(Get<ScrollViewer>("ToolViewport").ScrollableHeight == 0 && Visuals<Button>(body).Where(b => (b.Content as string ?? "").Contains("记录复测") || (string.Equals(b.Content, "重新生成排障单")))
                 .Count(b => b.ActualHeight >= 36 && b.TranslatePoint(new Point(0,b.ActualHeight),body).Y <= body.ActualHeight) == 2, "record and refresh always visible at 940x540");
             Safe.Need(!check.Report().Contains(id) && !check.Report().Contains(gameLabel) && check.Report().Contains(GameCheck.Tests[1]), "anonymous game report with trial comparison");
@@ -775,8 +852,15 @@ namespace SwitchPack
             Console.WriteLine("PASS UI: 9 maintenance tiles, game scan, crash matching, checklists, privacy, offline errors, cross-page lookup, recovery lock");
         }
 
-        public void PreviewCompanion(string scratch, Func<FakeAudio> last)
+        public void PreviewCompanion(string scratch, Func<FakeAudio> last, bool standalone = false)
         {
+            if (standalone)
+            {
+                theme = new ThemeProfile { Style = 1, Light = true, Left = false, Particles = 0 };
+                theme.Save(themeFolder);
+                ApplyLook();
+                Simulated(true);
+            }
             var initialPlan = plan;
             SelectDesign(1);
             Click(Button("MusicRoom"));
@@ -791,7 +875,9 @@ namespace SwitchPack
             Safe.Need(Label("BuddySource").Text == designs[2].Title, "independent avatar selection");
             Click(Button("RevertBuddy"));
             Safe.Need(choice.SelectedIndex == 0 && companion.Avatar == 0, "revert unsaved edits");
-            Draw("companion-empty.png", 1236, 790);
+            if (standalone) SelectDesign(catalog[0]);
+            string prefix = standalone ? "pulse-" : "";
+            Draw(prefix + "companion-empty.png", 1236, 790);
             Safe.Need(pane.ScrollableHeight == 0 && !Button("PlayTrack").IsEnabled && !playClock.IsEnabled, "idle player fits, no worker started");
             var first = FakeAudio.Signal(scratch, "频谱校准 · 白噪声.wav", true);
             var second = FakeAudio.Signal(scratch, "信号测试 · 1 kHz.wav", false);
@@ -823,17 +909,32 @@ namespace SwitchPack
             if (CanAnimate && !analysisFailed)
                 Safe.Need(analysis == null && bars.Any(b => b.Height * ((ScaleTransform)b.RenderTransform).ScaleY > 2), "bars from actual decoded noise");
             else Console.WriteLine("SKIP UI: spectrum not available or Windows reduced motion");
-            Draw("companion.png", 1236, 790);
-            Draw("companion-small.png", 940, 600);
+            var firstRow = Get<StackPanel>("TrackRows").Children[0];
+            Safe.Need(Math.Abs(discProgress.StrokeDashOffset / DiscArc - .7) < .001 && Label("TrackNumber").Text == "01",
+                "record and seek bar share a playhead");
+            if (CanAnimate && !Economy && !analysisFailed)
+                Safe.Need(deckLight.Opacity > 0 && peaks.Any(p => p.Y < 0), "audio drives the local light and peaks");
+            Draw(prefix + "companion.png", 1236, 790);
+            Draw(prefix + "companion-small.png", 940, 600);
             Safe.Need(pane.ScrollableHeight > 0 && Get<StackPanel>("CompanionActions").Visibility == Visibility.Visible &&
                 Button("MiniPlay").Visibility == Visibility.Visible && Button("PlayTrack").ActualWidth > 0, "narrow player and fixed footer");
             Click(Button("MiniPlay"));
             Safe.Need(!deck.Playing && !playClock.IsEnabled && bars.All(b => b.Height * ((ScaleTransform)b.RenderTransform).ScaleY == 2), "pause stops the spectrum and timer");
+            Safe.Need(deckLight.Opacity == 0 && buddyPulse.Opacity == 0 && peaks.All(p => p.Y > 0) &&
+                Get<StackPanel>("TrackRows").Children[0] == firstRow, "pause clears effects without replacing queue rows");
             var toggle = Get<ToggleButton>("SpectrumOn");
             toggle.IsChecked = false;
             Click(toggle);
+            if (standalone) motionSurface = true;
             Click(Button("NextTrack"));
             last().Ready();
+            Safe.Need(Label("TrackNumber").Text == "02" && Label("TrackTitle").Text == deck.Current.Title &&
+                Get<StackPanel>("TrackRows").Children[0] == firstRow, "track change preserves the queue and advances the disc");
+            if (standalone)
+            {
+                if (Live && !Economy) Safe.Need(Label("TrackTitle").HasAnimatedProperties, "new title enters only once");
+                motionSurface = false; MotionPolicy();
+            }
             Safe.Need(deck.Index == 1 && deck.Playing && spectrum == null, "next track with analysis disabled");
             var name = Get<TextBox>("BuddyName");
             name.Text = "泡沫";
@@ -849,7 +950,7 @@ namespace SwitchPack
             string report = Activity.Report(card, inventory, history, package, pair, activities);
             Safe.Need(!report.Contains(name.Text) && !report.Contains("频谱校准") && !report.Contains("信号测试"), "no nickname or audio in report");
             Navigate(Section.Home);
-            Draw("companion-home.png", 1236, 790);
+            Draw(prefix + "companion-home.png", 1236, 790);
             Safe.Need(deck.Playing && !playClock.IsEnabled && Get<Border>("GalleryBuddy").Visibility == Visibility.Visible,
                 "background playback with no hidden spectrum, noninteractive buddy");
             var alert = Label("Alert").Text;
@@ -939,7 +1040,7 @@ namespace SwitchPack
                 // The optimized GUI entry point can initialize Shell before WPF registers pack://.
                 System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Shell).TypeHandle);
                 Console.WriteLine("PASS cold Shell initialization before Application");
-                var app = new Application();
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var scratch = Safe.Join(Safe.FixedPath(AppDomain.CurrentDomain.BaseDirectory), "fixture-ui-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 Safe.Need(!Directory.Exists(scratch), "scratch collision");
                 Directory.CreateDirectory(scratch);
@@ -949,12 +1050,18 @@ namespace SwitchPack
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
                 FakeAudio last = null;
                 var w = new Shell(scratch, () => last = new FakeAudio());
+                if (args.Contains("--aura")) { w.PreviewAura(); return 0; }
+                if (args.Contains("--snap")) { w.PreviewSnap(); return 0; }
+                if (args.Contains("--companion")) { w.PreviewCompanion(scratch, () => last, true); return 0; }
                 bool depthFilm = args.Contains("--depth-frames");
                 bool relayFilm = args.Contains("--relay-frames");
                 bool film = depthFilm || relayFilm || args.Contains("--frames");
                 w.PreviewMotion(film, depthFilm, relayFilm);
                 if (film) return 0;
                 w.PreviewOverrides();
+                var plus = new Shell(Safe.Join(scratch, "plus"), () => new FakeAudio());
+                plus.PreviewPlus();
+                plus.PreviewScaleAndHost();
                 w = new Shell(scratch, () => last = new FakeAudio());
                 w.PreviewStation();
                 w.PreviewThemes(scratch);
@@ -963,19 +1070,30 @@ namespace SwitchPack
                 w.PreviewDialogs(scratch);
                 w.PreviewDialogTools();
                 w.Draw("overview.png", 1236, 790);
+                w.PreviewShares();
                 w.PreviewTools();
                 w.PreviewMaintenance(scratch);
                 w.PreviewCompanion(scratch, () => last);
                 w.Light();
                 w.BlockDemo();
                 w.Draw("light.png", 1024, 776);
-                GC.KeepAlive(app);
                 return 0;
             }
             catch (Exception e)
             {
                 Console.WriteLine(e.ToString());
                 return 1;
+            }
+            finally
+            {
+                // The offscreen runner never enters Application.Run. Release all its
+                // synthetic windows, media and animation resources on the owning STA.
+                var app = Application.Current;
+                if (app != null && !app.Dispatcher.HasShutdownStarted)
+                {
+                    foreach (var window in app.Windows.Cast<Window>().ToArray()) window.Close();
+                    app.Dispatcher.InvokeShutdown();
+                }
             }
         }
     }

@@ -52,8 +52,12 @@ namespace SwitchPack
             {
                 int index = i;
                 var contents = new StackPanel { Orientation = Orientation.Horizontal };
-                contents.Children.Add(new TextBlock { Text = Symbols[i], FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 19 });
-                contents.Children.Add(new TextBlock { Text = Titles[i], Margin = new Thickness(13, 0, 0, 0), FontSize = 15 });
+                contents.Children.Add(new TextBlock { Style = null, Text = Symbols[i], FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 19,
+                    VerticalAlignment = VerticalAlignment.Center });
+                var names = new StackPanel { Margin = new Thickness(13, 0, 0, 0) };
+                names.Children.Add(new TextBlock { Style = null, Text = Titles[i], FontSize = 15 });
+                names.Children.Add(new TextBlock { Style = null, Text = IndexNames[i], FontFamily = WideFace, FontSize = 11, Opacity = .76 });
+                contents.Children.Add(names);
                 var button = new Button { Content = contents, ToolTip = Titles[i], Height = 54, Padding = new Thickness(17, 0, 0, 0),
                     HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(4), BorderThickness = new Thickness(1) };
                 System.Windows.Automation.AutomationProperties.SetName(button, Titles[i]);
@@ -77,21 +81,25 @@ namespace SwitchPack
         {
             term = term.Trim();
             int count = 0;
+            string first = null;
             for (int i = 0; i < navigation.Count; ++i)
             {
                 bool show = Contains(Titles[i], term) || Contains(IndexNames[i], term);
+                // Typing must never hide a match behind a delayed entrance. The
+                // stagger belongs to opening the palette, not to individual keys.
+                SettleReveal(navigation[i]);
                 navigation[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                if (show)
-                {
-                    if (Switching) Reveal(navigation[i], -10, 0, Math.Min(180, (count / 3) * 52 + count % 3 * 18), 281);
-                    count++;
-                }
+                if (!show) continue;
+                if (count == 0) first = Titles[i];
+                count++;
             }
+            Get<StackPanel>("SwitchEmpty").Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             bool typing = Get<TextBox>("SwitchQuery").Text.Length != 0;
             Label("SwitchHint").Visibility = typing ? Visibility.Collapsed : Visibility.Visible;
             Button("ResetSwitch").IsEnabled = typing;
             Text("SwitchCount", count + " / " + navigation.Count);
-            Text("SwitchHelp", count == 0 ? "没有匹配的工具，可试试“排障”或“备份”。" : "Enter 打开首项    /    方向键选择    /    Esc 返回");
+            Text("SwitchHelp", count == 0 ? "清空后显示所有工具    /    Esc 返回" :
+                (typing ? "Enter 打开「" + first + "」" : "Enter 打开首项") + "    /    方向键选择    /    Esc 返回");
         }
 
         void ToggleSwitcher()
@@ -99,19 +107,23 @@ namespace SwitchPack
             if (Busy && !Switching) return;
             bool open = !Switching;
             if (open) priorFocus = Keyboard.FocusedElement;
+            ChangeHover(null);
+            StopMotion(true); // Preserve the persistent tab and its release; settle the covered layer.
             Get<Grid>("Desk").IsEnabled = !open;
             Get<Grid>("Switcher").Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             if (open)
             {
                 var query = Get<TextBox>("SwitchQuery");
                 if (query.Text.Length == 0) FilterTools(""); else query.Clear();
-                if (Live) PopSurface(Get<Border>("CommandPanel"), 309);
+                Reveal(Get<Border>("CommandPanel"), 0, 12, 0, 226);
                 if (Live && !Economy)
                 {
+                    for (int i = 0; i < navigation.Count; i++)
+                        Reveal(navigation[i], -8, 0, 32 + i / 3 * 24 + i % 3 * 9, 205);
                     var hatch = new ScaleTransform();
                     Get<Border>("QuickHatch").RenderTransform = hatch;
-                    Tween(hatch, ScaleTransform.ScaleXProperty, 0, 1, 326, Decel, 48);
-                    Tween(Get<Grid>("Switcher"), UIElement.OpacityProperty, .35, 1, 175, Snap);
+                    Tween(hatch, ScaleTransform.ScaleXProperty, 0, 1, 255, Decel, 38);
+                    Tween(Get<Grid>("Switcher"), UIElement.OpacityProperty, .64, 1, 145, Decel);
                 }
                 query.Focus();
             }
@@ -139,22 +151,35 @@ namespace SwitchPack
         {
             if (Busy) return;
             var previous = section;
+            if (next == previous && (next == Section.Maintenance || next == Section.Themes || next == Section.Companion)) return;
+            string oldTab = TopTab;
+            if (previous == Section.Maintenance && stationFocus != null) stationFocus(false);
             section = next;
+            // Another main-tab click before the marker landed: keep the travel cue,
+            // but show the destination immediately instead of blanking it a second time.
+            bool redirect = oldTab != TopTab && mainRail.Shift.HasAnimatedProperties;
             if (next == Section.Games && previous != next) nextGameMotion = GameMotion.Enter;
             if (previous != next)
             {
                 ChangeHover(null);
-                StopMotion();
+                StopMotion(true);
                 if (previous == Section.Maintenance || next == Section.Maintenance || previous == Section.Games || next == Section.Games)
                     DrawScenery();
+                else if (studio == Studio.Frame && (previous == Section.Themes || next == Section.Themes))
+                    RefreshFraming();
             }
             if (next == Section.Companion) Get<ScrollViewer>("CompanionViewport").ScrollToTop();
             if (next == Section.Themes) Get<ScrollViewer>("ThemeViewport").ScrollToTop();
             Get<ScrollViewer>("ToolViewport").ScrollToTop();
-            RenderSection();
+            // A theme refresh, new scan or table filter is not page navigation.
+            enteringTool = previous != next && !redirect && Live && !TargetBlocked;
+            try { RenderSection(); }
+            finally { enteringTool = false; }
             Paint();
             Guide();
-            if (previous != next) PageEntrance(next == Section.Maintenance || (int)next < (int)previous ? -1 : 1);
+            if (oldTab != TopTab) Glide(mainRail, Button(TopTab), true);
+            if (previous != next && next == Section.Themes) AlignStudio(false);
+            if (previous != next && !redirect) PageEntrance(next == Section.Maintenance || (int)next < (int)previous ? -1 : 1);
         }
 
         void PaintNavigation()
@@ -170,14 +195,16 @@ namespace SwitchPack
             if (Busy && Switching) ToggleSwitcher();
             Button("SwitchTools").IsEnabled = Button("EditCover").IsEnabled = !Busy;
             Get<StackPanel>("CoverChooser").IsEnabled = !Busy && !TargetBlocked;
-            string activeTab = section == Section.Themes ? "Palette" : section == Section.Companion ? "MusicRoom" : "Station";
+            string activeTab = TopTab;
             foreach (var id in new[] { "Station", "Palette", "MusicRoom" })
             {
                 var tab = Button(id);
                 tab.IsEnabled = !Busy;
                 tab.BorderBrush = Brushes.Transparent;
                 tab.FontWeight = FontWeights.SemiBold;
-                tab.Opacity = id == activeTab ? 1 : .65;
+                var symbol = (TextBlock)((StackPanel)tab.Content).Children[0];
+                symbol.SetResourceReference(TextBlock.ForegroundProperty, id == activeTab ? "Signal" : "RailInk");
+                tab.Opacity = id == activeTab ? 1 : .68;
             }
             for (int i = 0; i < navigation.Count; i++)
             {
@@ -187,7 +214,7 @@ namespace SwitchPack
                 b.Background = ColorOf(active ? "Signal" : "Card");
                 b.BorderBrush = ColorOf(active ? "SignalInk" : "Line");
                 b.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
-                foreach (TextBlock t in ((StackPanel)b.Content).Children) t.Foreground = ColorOf(active ? "SignalInk" : "Ink");
+                b.Foreground = ColorOf(active ? "SignalInk" : "Ink");
             }
         }
 
@@ -206,6 +233,7 @@ namespace SwitchPack
             }
         }
 
+        bool enteringTool;
         void RenderSection()
         {
             var body = Get<ContentControl>("ToolsBody");
@@ -247,7 +275,7 @@ namespace SwitchPack
             var head = new TextBlock { Text = "\u2198", FontSize = 15, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Right,
                 Padding = new Thickness(0, 0, 5, 0), Foreground = ColorOf("Canvas"), RenderTransformOrigin = new Point(.75, .5) };
             var wedge = new Border { Width = 43, Height = 21, Background = ColorOf("Ink"), Child = head };
-            if (Live && !Economy && !TargetBlocked)
+            if (enteringTool && !Economy)
             {
                 var spin = new RotateTransform();
                 head.RenderTransform = spin;

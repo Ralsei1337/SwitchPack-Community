@@ -27,7 +27,12 @@ namespace SwitchPack
             On("RevertBuddy", () => { companion = savedCompanion.Copy(); RestoreBuddy(); CompanionGuide(); });
             On("Dialogues", EditLines);
             On("AvatarPicker", ChoosePortrait);
-            On("AnotherLine", () => Speak("日常提示", companion.Tip(tipNumber++, DateTime.Now.Hour)));
+            On("AnotherLine", () => {
+                var line = Label("BuddyLine");
+                string previous = line.Text;
+                Speak("日常提示", companion.Tip(tipNumber++, DateTime.Now.Hour));
+                if (previous != line.Text && !Economy && !Switching) Reveal(line, 8, 0, 0, 190);
+            });
             On("SoundHelp", () => Message("陪伴空间", "助手使用本地规则和文字，不是在线聊天服务。设备状态与确认对话框始终以工作台为准。\n\n导入本地 MP3 / WAV 后点击播放。曲目仅在这次使用中保留；移除不会删除原文件。顶栏可暂停，执行写入前音乐自动暂停。频谱只分析所选文件，不录制系统声音。\n\n「保存偏好」只保存助手、头像和声音设置，不会保存歌单、歌曲或路径。"));
             Get<ComboBox>("BuddyFrequency").ItemsSource = new[] { "日常与任务", "仅重点任务", "仅手动查看" };
             Get<ComboBox>("BuddyTone").ItemsSource = new[] { "轻松", "简洁" };

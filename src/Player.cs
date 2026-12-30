@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Automation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -15,7 +17,15 @@ namespace SwitchPack
         MusicDeck deck;
         readonly DispatcherTimer playClock = new DispatcherTimer(DispatcherPriority.Background);
         readonly Border[] bars = new Border[AudioSpectrum.Bands];
-        Track analyzed;
+        readonly TranslateTransform[] peaks = new TranslateTransform[AudioSpectrum.Bands];
+        readonly RotateTransform discRotation = new RotateTransform();
+        Ellipse discProgress, buddyPulse;
+        Border deckLight;
+        Color lightColor;
+        double energy, lastPosition = -1;
+        const double DiscArc = 166.51;
+        Track displayed, analyzed;
+        int displayedIndex = -1;
         AudioSpectrum spectrum;
         CancellationTokenSource analysis;
         bool updatingSeek, analysisFailed, playerClosed;
@@ -51,27 +61,35 @@ namespace SwitchPack
             {
                 if (updatingSeek || !seek.IsEnabled) return;
                 deck.Seek(seek.Value);
+                // The timer is stopped on pause. Keep both progress indicators in sync while scrubbing.
                 Text("Elapsed", TimeLabel(seek.Value));
+                discProgress.StrokeDashOffset = DiscArc * (1 - seek.Value / seek.Maximum);
             };
             BuddySwitch("PauseHidden", active => companion.PauseMinimized = active);
             BuddySwitch("SpectrumOn", active => { companion.ShowSpectrum = active; UpdateAnalysis(); });
             Text("QueueHint", QueueInfo);
+            deckLight = Get<Border>("DeckLight");
+            buddyPulse = Get<Ellipse>("BuddyPulse");
+            discProgress = Get<Ellipse>("DiscProgress");
+            Get<Path>("DiscReflection").RenderTransform = discRotation;
             var grid = Get<UniformGrid>("SpectrumBars");
             for (int i = 0; i < bars.Length; ++i)
             {
                 var brush = ThemeDesign.Tint(ThemeDesign.Mix(ThemeDesign.Hex("FFFA00"), Colors.White, i / (double)bars.Length), .92);
-                bars[i] = new Border { Background = brush, Margin = new Thickness(1.5, 0, 1.5, 0),
-                    VerticalAlignment = VerticalAlignment.Bottom, Height = 72, RenderTransformOrigin = new Point(.5, 1),
-                    RenderTransform = new ScaleTransform(1, 2.0 / 72) };
-                grid.Children.Add(bars[i]);
+                var column = new Grid { Margin = new Thickness(1, 0, 1, 0) };
+                bars[i] = new Border { Background = brush, VerticalAlignment = VerticalAlignment.Bottom,
+                    Height = 32, RenderTransformOrigin = new Point(.5, 1), RenderTransform = new ScaleTransform(1, 2.0 / 32) };
+                peaks[i] = new TranslateTransform(0, 2);
+                column.Children.Add(bars[i]);
+                column.Children.Add(new Border { Background = Brushes.White, Height = 1, Opacity = .74,
+                    VerticalAlignment = VerticalAlignment.Bottom, RenderTransform = peaks[i] });
+                grid.Children.Add(column);
             }
             playClock.Tick += (s, e) => PlayerFrame();
-            View.Activated += (s, e) => UpdateAnalysis();
-            View.Deactivated += (s, e) => UpdateAnalysis();
+            // Activation and system animation policy are handled together by MotionPolicy.
             View.StateChanged += (s, e) =>
             {
                 if (companion.PauseMinimized && View.WindowState == WindowState.Minimized) deck.Pause();
-                UpdateAnalysis();
             };
             View.Closed += (s, e) =>
             {
@@ -116,6 +134,10 @@ namespace SwitchPack
         {
             var track = deck.Current;
             bool active = deck.Playing || deck.Opening;
+            bool changed = track != displayed;
+            int previous = displayedIndex;
+            displayed = track;
+            displayedIndex = deck.Index;
             foreach (var id in new[] { "PrevTrack", "NextTrack", "PlayTrack", "ClearMusic" }) Button(id).IsEnabled = track != null;
             foreach (var id in new[] { "MiniPlay", "PlayTrack" })
             {
@@ -127,64 +149,128 @@ namespace SwitchPack
             Text("TrackType", track == null ? "MP3 / WAV" : track.Format);
             Text("PlaybackState", deck.Error != null ? "不可播放" : deck.Opening ? "正在打开" : deck.Playing ? "正在播放" :
                 deck.Duration > 0 ? "已暂停" : track == null ? "未添加" : "待播放");
-            Text("QueueCount", "播放列表  ·  " + deck.Count);
+            Text("TrackNumber", track == null ? "–" : (deck.Index + 1).ToString("00"));
+            Get<Ellipse>("DiscLabel").Fill = track == null ? Brushes.LightGray : ColorOf("Signal");
+            Get<Border>("PlayLight").Background = deck.Error != null ? Brushes.Salmon : active ? ColorOf("Signal") : Brushes.Gray;
+            Text("QueueCount", deck.Count.ToString("00") + "  /  " + MusicDeck.Limit);
+            if (changed)
+            {
+                // Opening and MediaOpened are separate callbacks for the same track.
+                // Only a new identity gets an entrance. Never move the transport controls.
+                discRotation.Angle = 0;
+                lastPosition = -1;
+                var title = Label("TrackTitle");
+                var number = Label("TrackNumber");
+                bool interrupt = title.HasAnimatedProperties;
+                SettleReveal(title);
+                SettleReveal(number);
+                if (!interrupt && track != null && Live && !Economy && !Switching && section == Section.Companion)
+                {
+                    int direction = deck.Index < previous ? -1 : 1;
+                    Reveal(title, 13 * direction, 0, 0, 225);
+                    Reveal(number, 0, 7 * direction, 18, 190);
+                }
+            }
             Get<StackPanel>("QueueEmpty").Visibility = track == null ? Visibility.Visible : Visibility.Collapsed;
             SetVolumeLabel();
-            DrawQueue();
+            DrawQueue(previous);
             UpdateAnalysis();
         }
 
-        void DrawQueue()
+        // Queue edits always change Count. Preserve focus, scroll and row controls on play/pause and track changes.
+        const int QueueRowHeight = 36;
+        sealed class QueueEntry
+        {
+            internal TextBlock Number, Title, Format;
+            internal Button Play;
+        }
+        readonly QueueEntry[] entries = new QueueEntry[MusicDeck.Limit];
+
+        void DrawQueue(int previous)
         {
             var rows = Get<StackPanel>("TrackRows");
-            rows.Children.Clear();
-            for (int n = 0; n < deck.Count; ++n)
+            if (rows.Children.Count != deck.Count)
             {
-                int index = n;
-                var item = deck[n];
-                bool current = n == deck.Index;
-                var row = new DockPanel { Height = 36 };
-                var remove = new Button { Content = "×" };
-                remove.Click += (s, e) => { if (!Busy) deck.Remove(index); };
-                remove.Style = (Style)View.FindResource("clear");
-                remove.ToolTip = "从列表移除：" + item.Title;
-                remove.Width = 32;
-                remove.Height = 32;
-                remove.Padding = new Thickness(0);
-                DockPanel.SetDock(remove, Dock.Right);
-                row.Children.Add(remove);
-                var content = new DockPanel();
-                var type = new TextBlock { Text = item.Format, FontSize = 11, Margin = new Thickness(10, 0, 0, 0) };
-                type.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
-                DockPanel.SetDock(type, Dock.Right);
-                content.Children.Add(type);
-                var name = new TextBlock { Text = (n + 1).ToString("00") + "    " + item.Title,
-                    TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13 };
-                name.SetResourceReference(TextBlock.ForegroundProperty, current ? "Blue" : "Ink");
-                content.Children.Add(name);
-                var play = new Button { Style = (Style)View.FindResource("clear"), Content = content, ToolTip = item.Title,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                if (current) play.SetResourceReference(Control.BackgroundProperty, "BlueBg");
-                play.Click += (s, e) => { if (!Busy) { if (index == deck.Index) deck.Toggle(); else deck.Start(index); } };
-                row.Children.Add(play);
-                rows.Children.Add(row);
+                rows.Children.Clear();
+                Array.Clear(entries, 0, entries.Length);
+                for (int n = 0; n < deck.Count; ++n) rows.Children.Add(QueueRow(n));
             }
+            if (previous >= 0 && previous < deck.Count && previous != deck.Index) MarkQueue(previous, false);
+            if (deck.Index < 0) return;
+            MarkQueue(deck.Index, true);
+            if (previous == deck.Index) return;
+            // Scroll only the nested list. BringIntoView would also move a short window's whole player.
+            var scroll = Get<ScrollViewer>("QueueScroller");
+            double top = deck.Index * QueueRowHeight;
+            if (top < scroll.VerticalOffset) scroll.ScrollToVerticalOffset(top);
+            else if (scroll.ViewportHeight > 0 && top + QueueRowHeight > scroll.VerticalOffset + scroll.ViewportHeight)
+                scroll.ScrollToVerticalOffset(top + QueueRowHeight - scroll.ViewportHeight);
+        }
+
+        DockPanel QueueRow(int index)
+        {
+            var item = deck[index];
+            var row = new DockPanel { Height = QueueRowHeight };
+            var style = (Style)View.FindResource("clear");
+            var remove = new Button { Content = "×", Style = style, ToolTip = "从列表移除：" + item.Title,
+                Width = 32, Padding = new Thickness(0) };
+            AutomationProperties.SetName(remove, "移除 " + item.Title);
+            remove.Click += (s, e) => { if (!Busy) deck.Remove(index); };
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+            var content = new DockPanel();
+            var entry = entries[index] = new QueueEntry();
+            entry.Format = new TextBlock { Text = item.Format, FontSize = 11, FontFamily = WideFace,
+                Margin = new Thickness(10, 0, 0, 0) };
+            DockPanel.SetDock(entry.Format, Dock.Right);
+            content.Children.Add(entry.Format);
+            entry.Number = new TextBlock { Text = (index + 1).ToString("00"), Width = 34,
+                FontSize = 12, FontFamily = WideFace, FontWeight = FontWeights.Bold };
+            content.Children.Add(entry.Number);
+            entry.Title = new TextBlock { Text = item.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13 };
+            content.Children.Add(entry.Title);
+            entry.Play = new Button { Style = style, Content = content, ToolTip = item.Title,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(entry.Play, (index + 1) + "  " + item.Title);
+            entry.Play.Click += (s, e) => { if (!Busy) { if (index == deck.Index) deck.Toggle(); else deck.Start(index); } };
+            row.Children.Add(entry.Play);
+            MarkQueue(index, false);
+            return row;
+        }
+
+        void MarkQueue(int index, bool current)
+        {
+            var entry = entries[index];
+            if (current) entry.Play.SetResourceReference(Control.BackgroundProperty, "Rail");
+            else entry.Play.ClearValue(Control.BackgroundProperty);
+            entry.Number.SetResourceReference(TextBlock.ForegroundProperty, current ? "Signal" : "Sub");
+            entry.Title.SetResourceReference(TextBlock.ForegroundProperty, current ? "RailInk" : "Ink");
+            entry.Format.SetResourceReference(TextBlock.ForegroundProperty, current ? "RailSub" : "Sub");
+            AutomationProperties.SetItemStatus(entry.Play, current ? Label("PlaybackState").Text : "");
         }
 
         // Analysis is file-only. No timers or decoding when off-page, minimized or busy.
         void UpdateAnalysis()
         {
-            if (playerClosed) return;
+            if (playerClosed || deck == null) return;
             bool visible = section == Section.Companion && !Busy && View.WindowState != WindowState.Minimized &&
                 (!View.IsVisible || View.IsActive);
             bool runningClock = visible && deck.Playing;
             bool enabled = runningClock && companion.ShowSpectrum && CanAnimate;
+            if (visible && lightColor != Design.Glow)
+            {
+                lightColor = Design.Glow;
+                var glow = new RadialGradientBrush(lightColor, Color.FromArgb(0, lightColor.R, lightColor.G, lightColor.B));
+                glow.Freeze();
+                deckLight.Background = glow;
+            }
             if (analyzed != deck.Current || !companion.ShowSpectrum || (analysis != null && !enabled) || deck.Duration <= 0)
                 StopAnalysis();
             if (enabled && analyzed == null) AnalyzeTrack(deck.Current);
-            playClock.Interval = TimeSpan.FromMilliseconds(enabled && !theme.Eco ? 50 : 200);
+            playClock.Interval = TimeSpan.FromMilliseconds(enabled && !Economy ? 50 : 200);
             playClock.IsEnabled = runningClock;
             if (visible) PlayerFrame();
+            else if (lastPosition >= 0 || deckLight.Opacity > 0) PaintLevels(0, false);
         }
 
         void StopAnalysis()
@@ -226,18 +312,41 @@ namespace SwitchPack
             finally { updatingSeek = false; }
             Text("Elapsed", TimeLabel(seek.Value));
             Text("TotalTime", TimeLabel(length));
+            discProgress.StrokeDashOffset = length > 0 ? DiscArc * (1 - seek.Value / length) : DiscArc;
             bool show = deck.Playing && spectrum != null && !analysisFailed && CanAnimate;
             bool ready = show && (int)(position * AudioSpectrum.FramesPerSecond) < spectrum.Rows;
             Text("SpectrumHint", deck.Error ?? (deck.Current == null ? "从电脑添加音乐，或直接拖入音频文件" :
                 !companion.ShowSpectrum ? "频谱已关闭" : !CanAnimate ? "动效已暂停 · 仍可正常播放" :
                 analysisFailed ? "系统无法分析此音频 · 不影响播放" : !deck.Playing ? "播放后显示当前曲目的频谱" :
                 ready ? "实时频谱  ·  36 频段" : analysis == null ? "此位置没有频谱数据" : "正在分析本地音频…"));
+            PaintLevels(position, ready && !Switching);
+        }
+
+        // Use the existing file-analysis clock. Transform-only drawing, no per-frame shapes or secondary timers.
+        void PaintLevels(double position, bool ready)
+        {
+            bool detail = ready && !Economy;
+            bool reset = !detail || lastPosition < 0 || position < lastPosition || position - lastPosition > .25;
+            double sum = 0;
             for (int i = 0; i < bars.Length; ++i)
             {
                 var scale = (ScaleTransform)bars[i].RenderTransform;
-                double height = 2 + (ready ? .27 * spectrum.Level(position, i) : 0);
+                double level = ready ? spectrum.Level(position, i) * .01 : 0;
+                double target = 2 + 28 * Math.Sqrt(level);
+                double height = scale.ScaleY * bars[i].Height;
+                // Fast attack, softer release. Never carry old peaks across a seek, pause or track boundary.
+                height = reset ? target : height + (target - height) * (target > height ? .84 : .29);
                 scale.ScaleY = height / bars[i].Height;
+                double peak = Math.Max(height + 3, reset ? 0 : -peaks[i].Y - 1.35);
+                peaks[i].Y = detail && peak > 5.5 ? -peak : 2;
+                sum += level;
             }
+            double mean = sum / bars.Length;
+            energy = reset ? mean : energy + (mean - energy) * (mean > energy ? .56 : .19);
+            deckLight.Opacity = detail ? Math.Min(.69, .16 + energy) : 0;
+            buddyPulse.Opacity = detail && companion.Enabled ? Math.Min(.86, 1.45 * energy) : 0;
+            if (detail) discRotation.Angle = (position % 12) * 30;
+            lastPosition = ready ? position : -1;
         }
     }
 }

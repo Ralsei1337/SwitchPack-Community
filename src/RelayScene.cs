@@ -44,9 +44,9 @@ namespace SwitchPack
                 using (var stream = File.OpenRead(Safe.FixedPath(path)))
                 {
                     // Reject mismatched layouts, including valid PNGs with a different arrangement of cels.
-                    if (stream.Length != 1745620) return null;
+                    if (stream.Length != 1745394) return null;
                     byte[] bytes = Safe.Read(stream, (int)stream.Length);
-                    if (Safe.Hash(bytes) != "e1ea344fe9e528c3bb72c5da0c7b3a0795971c146b4eaa497f6dfaf654559150") return null;
+                    if (Safe.Hash(bytes) != "519f3160410894d935f800f118ea85a72a8be0dfe6f0af92e7b66b129cb77272") return null;
                     using (var buffer = new MemoryStream(bytes, false))
                     {
                         var texture = WallpaperImage.Read(buffer, false).Source;

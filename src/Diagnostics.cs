@@ -140,7 +140,7 @@ namespace SwitchPack
 
         public static string Report(Medium disk, Inventory inv, History history, Package pack, PairComparison pair, IEnumerable<Activity> log)
         {
-            var b = new StringBuilder("SwitchPack Community 3.0.0-rc.5 · 本地诊断摘要\n");
+            var b = new StringBuilder("SwitchPack Community 3.0.0-rc.6 · 本地诊断摘要\n");
             b.AppendLine("仅代表上次检测，未验证实机启动或存档完整性。\n");
             if (disk == null) b.AppendLine("未选择设备或副本。");
             foreach (var row in Finding.Evaluate(disk, inv, history, pack))

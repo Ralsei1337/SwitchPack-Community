@@ -1,4 +1,4 @@
-SwitchPack Community 3.0.0-rc.5  公开测试版
+SwitchPack Community 3.0.0-rc.6  公开测试版
 ============================================
 
 Windows 10 / 11 x64，需 .NET Framework 4.8。简体中文，离线使用。
@@ -8,11 +8,14 @@ Windows 10 / 11 x64，需 .NET Framework 4.8。简体中文，离线使用。
 
 1. 请在项目发行页核对下载包的 SHA-256。程序未签名，Windows 可能提示。
    来源不明或校验不一致时请勿运行。
-   https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.5
+   https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.6
 2. 退出旧版，把整个 ZIP 解压到电脑硬盘的新文件夹，双击 SwitchPack.exe。
    不要在压缩包内或目标 SD 卡上运行，也无需管理员权限。
-3. packages 文件夹留空是正常的。工具不附带整合包、固件、密钥、游戏、
-   第三方角色素材或音乐。整合包请自行准备，仅使用可信且有权使用的文件。
+3. packages 文件夹留空是正常的。工具不附带整合包、固件、密钥、游戏或音乐。
+   整合包请自行准备，仅使用可信且有权使用的文件。
+4. RC6 发行页便携包包含 30 套角色主题。完整保留 themes 文件夹。
+   选择陈千语并回到维护中枢左右分栏，F6 切换动静图，F7 切换环境光和景深。
+   署名见 themes/CREDITS.md 和 themes/operators/CREDITS.md，第三方美术不适用 MIT。
 
 二、不接卡也能试
 

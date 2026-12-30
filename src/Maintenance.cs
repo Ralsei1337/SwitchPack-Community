@@ -112,35 +112,42 @@ namespace SwitchPack
                 VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
                 Width = 146, Opacity = game ? .6 : 1 };
             surface.Children.Add(etch);
-            var band = new System.Windows.Shapes.Path { Fill = ThemeDesign.Tint(Colors.White, game ? .36 : .18),
+            var band = new System.Windows.Shapes.Path { Fill = ThemeDesign.Tint(Colors.White, game ? .25 : .14),
                 Data = Geometry.Parse("M60 0 H108 L48 146 H0 Z M118 0 H124 L64 146 H58 Z"),
                 Stretch = Stretch.Fill, Width = 115, HorizontalAlignment = HorizontalAlignment.Left,
                 IsHitTestVisible = false, Opacity = 0, Name = "SpecularPass" };
             surface.Children.Add(band);
+            RotateTransform tilt = null;
             if (game)
             {
-                var blueprint = new Canvas { Width = 204, Height = 122, Opacity = .18 };
+                // Fit the schematic between the fully extended caption and the arrow, even at 940 px.
+                tilt = new RotateTransform(-12);
+                var blueprint = new Canvas { Width = 204, Height = 122, Opacity = .22 };
                 blueprint.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(
-                    "M34,29 H156 C169,29 172,33 176,47 L186,91 C190,108 174,116 162,104 L136,81 H54 L29,104 C17,116 1,108 5,91 L16,47 Q19,29 34,29 Z M31,49 h9 v-9 h9 v9 h9 v9 h-9 v9 h-9 v-9 h-9Z M72,44 h16 M105,44 h16 M92,60 h8"),
+                    "M44 25 H160 Q180 25 184 46 L193 85 C197 102 178 111 166 98 L145 76 H59 L38 98 C26 111 7 102 11 85 L20 46 Q24 25 44 25 Z " +
+                    "M36 19 H63 M141 19 H168 M34 46 H44 V36 H53 V46 H63 V55 H53 V65 H44 V55 H34 Z " +
+                    "M76 51 H88 L95 40 103 62 111 46 116 51 H128"),
                     Stroke = ColorOf(ink), StrokeThickness = 3.2, StrokeLineJoin = PenLineJoin.Round });
-                foreach (var pt in new[] { new Point(143,54), new Point(156,43), new Point(156,65), new Point(169,54) })
+                foreach (var pt in new[] { new Point(143,51), new Point(155,39), new Point(155,63), new Point(167,51) })
                     blueprint.Children.Add(new System.Windows.Shapes.Path { Data = new EllipseGeometry(pt, 4, 4), Fill = ColorOf(ink) });
-                blueprint.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M-4,54 H196 M96,7 V115 M4,22 h14 M11,15 v14 M182,90 h14 M189,83 v14"), Stroke = ColorOf(ink), StrokeThickness = .8, StrokeDashArray = new DoubleCollection { 6, 4 } });
-                surface.Children.Add(new Viewbox { Width = 200, Child = blueprint, HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,63,0), RenderTransformOrigin = new Point(.5,.5), RenderTransform = new RotateTransform(-19) });
+                blueprint.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(
+                    "M2 51 H28 M176 51 H202 M102 5 V33 M102 69 V113 M6 25 H24 M15 16 V34 M180 99 H198 M189 90 V108"),
+                    Stroke = ColorOf(ink), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 5, 3 } });
+                surface.Children.Add(new Viewbox { MaxWidth = 216, Child = blueprint, IsHitTestVisible = false,
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(278, 0, 80, 0), RenderTransformOrigin = new Point(.5,.5), RenderTransform = tilt });
             }
             var line = new DockPanel();
-            var arrow = StationText("\uE72A", ink, game ? 25 : 20, false, true);
+            var arrow = StationText("\uE72A", game ? "Signal" : ink, game ? 25 : 20, false, true);
             arrow.HorizontalAlignment = HorizontalAlignment.Center;
             var direction = new TranslateTransform();
             arrow.RenderTransform = direction;
             var ring = new Border { Width = game ? 47 : 38, Height = game ? 47 : 38, CornerRadius = new CornerRadius(28),
-                BorderBrush = TintOf(ink, .58), BorderThickness = new Thickness(1), Child = arrow, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0, 22, 0) };
+                Background = game ? ColorOf(ink) : null, BorderBrush = TintOf(ink, .58), BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 22, 0) };
             var dial = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1 24 A23 23 0 0 1 24 1 M47 24 A23 23 0 0 1 24 47 M20 5 H26 M22 43 H28"),
                 Stroke = ColorOf(ink), StrokeThickness = 2, Opacity = 0, Stretch = Stretch.Fill, Margin = new Thickness(-4),
                 IsHitTestVisible = false, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform() };
-            ring.Child = null;
             ring.Child = new Grid { Children = { dial, arrow } };
             DockPanel.SetDock(ring, Dock.Right);
             line.Children.Add(ring);
@@ -174,15 +181,11 @@ namespace SwitchPack
                 clip.Rect = new Rect(z);
                 if (game) label.FontSize = z.Height < 102 ? 23 : 30;
             };
-            Action<bool> morph = over => {
-                if (over && (!cta.IsEnabled || Busy)) return;
-                if (Live && !Economy)
-                {
-                    MoveTo(dial, UIElement.OpacityProperty, over ? .98 : 0, 165, Snap);
-                    MoveTo(dial.RenderTransform, RotateTransform.AngleProperty, over ? 96 : 0, 315, Decel);
-                    if (over) PassSignal(band, -122, Math.Max(1, surface.ActualWidth), 490);
-                }
-                else dial.Opacity = 0;
+            WireStationHover(cta, over => {
+                MoveTo(dial, UIElement.OpacityProperty, over ? .98 : 0, 165, Snap);
+                MoveTo(dial.RenderTransform, RotateTransform.AngleProperty, over ? 96 : 0, 315, Decel);
+                if (tilt != null) MoveTo(tilt, RotateTransform.AngleProperty, over ? -8 : -12, 245, Decel);
+                if (over) PassSignal(band, -122, Math.Max(1, surface.ActualWidth), 490);
                 MoveTo(clip, RectangleGeometry.RadiusXProperty, over ? 6 : 2, 200, Decel);
                 MoveTo(clip, RectangleGeometry.RadiusYProperty, over ? 6 : 2, 200, Decel);
                 MoveTo(textSlide, TranslateTransform.XProperty, over ? 8 : 0, 200, Decel);
@@ -191,11 +194,7 @@ namespace SwitchPack
                 FoldPoint(top, over ? 0 : 3);
                 FoldPoint(point, over ? 12 : 3);
                 FoldPoint(bottom, over ? 0 : 3);
-            };
-            cta.MouseEnter += (sender,e) => morph(true);
-            cta.MouseLeave += (sender,e) => morph(false);
-            cta.GotKeyboardFocus += (sender,e) => morph(true);
-            cta.LostKeyboardFocus += (sender,e) => morph(cta.IsMouseOver);
+            });
             return cta;
         }
 
@@ -209,7 +208,7 @@ namespace SwitchPack
             if (!theme.Light) search.Background = TintOf("RailInk", .17);
             DockPanel.SetDock(search, Dock.Right);
             line.Children.Add(search);
-            var field = ToolInput("首页报错查询", stationQuery, 48, text => stationQuery = text);
+            var field = stationField = ToolInput("首页报错查询", stationQuery, 48, text => stationQuery = text);
             field.Background = ColorOf("Card");
             field.FontSize = 15;
             field.Height = Double.NaN;
@@ -245,29 +244,105 @@ namespace SwitchPack
             for (int i = 0; i < order.Length; ++i)
             {
                 int id = order[i];
-                var cell = new DockPanel { Margin = new Thickness(15, 0, 8, 0) };
-                var icon = StationText(Symbols[id], "Ink", 21, false, true);
-                icon.Margin = new Thickness(0, 0, 13, 0);
+                var cell = new DockPanel { Margin = new Thickness(11, 0, 8, 0) };
+                var icon = StationText(Symbols[id], "Ink", 20, false, true);
+                icon.Background = TintOf("Ink", theme.Light ? .06 : .10);
+                icon.Padding = new Thickness(7);
+                icon.Margin = new Thickness(0, 0, 11, 0);
                 cell.Children.Add(icon);
                 var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 var kind = StationText(marks[i], "Sub", 10);
                 kind.FontFamily = WideFace;
+                kind.Margin = new Thickness(0, 2, 0, 0);
                 words.Children.Add(StationText(Titles[id], "Ink", 16, true));
                 words.Children.Add(kind);
                 cell.Children.Add(words);
-                var tile = StationButton(Titles[id], details[i], () => { if (id == Titles.Length - 1) VerifyLocal(); else Navigate((Section)id); }, cell, "Card");
-                tile.SizeChanged += (sender,e) => kind.Visibility = e.NewSize.Height < 51 ? Visibility.Collapsed : Visibility.Visible;
+                var number = new TextBlock { Name = "TileIndex", Text = (i + 1).ToString("00"), FontFamily = WideFace,
+                    FontSize = 12, FontWeight = FontWeights.Bold, Foreground = ColorOf("Sub"), IsHitTestVisible = false,
+                    Margin = new Thickness(0, 0, 11, 8), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+                System.Windows.Documents.Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
+                var face = new Grid { Children = { cell, number } };
+                var tile = StationButton(Titles[id], details[i], () => { if (id == Titles.Length - 1) VerifyLocal(); else Navigate((Section)id); }, face, "Card");
                 tile.Margin = new Thickness(4, 3, 4, 3);
                 tile.BorderThickness = new Thickness(1);
                 tile.BorderBrush = ColorOf("Line");
-                WireTile(tile, cell, icon, words);
+                // Use the same breakpoints across all six cells, even with fractional DPI rounding.
+                tools.SizeChanged += (sender, e) => {
+                    double width = e.NewSize.Width / tools.Columns - tile.Margin.Left - tile.Margin.Right;
+                    double height = e.NewSize.Height / tools.Rows - tile.Margin.Top - tile.Margin.Bottom;
+                    icon.Padding = new Thickness(height < 51 ? 4 : 7);
+                    kind.Visibility = height < 51 ? Visibility.Collapsed : Visibility.Visible;
+                    number.Visibility = width < 160 || height < 55 ? Visibility.Collapsed : Visibility.Visible;
+                };
+                WireTile(tile, face, icon, words, number);
                 tools.Children.Add(tile);
             }
             return tools;
         }
 
+        DockPanel StationContext()
+        {
+            bool blocked = TargetBlocked;
+            bool ignored = card != null && card.IgnoringWarning;
+            string tone = blocked ? "Red" : ignored ? "Gold" : card == null ? "Sub" : "Ink";
+            var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 22 };
+            if (blocked || ignored)
+            {
+                row.Background = ColorOf(tone + "Bg");
+                var warning = StationText("\uE7BA", tone, 15, false, true);
+                warning.Margin = new Thickness(6, 0, 7, 0);
+                row.Children.Add(warning);
+            }
+            else
+            {
+                var ink = ColorOf(card == null ? "Sub" : "Blue");
+                row.Children.Add(new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Stroke = ink,
+                    Fill = card == null ? null : ink, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            }
+            // Stale targets can have no card. Never trim the warning or show previous inventory here.
+            if (blocked)
+            {
+                row.Children.Add(ToolText("目标未就绪或存在中断，请先核对环境体检并保留现场。", "Red", 13, true));
+                return row;
+            }
+            string target = card == null ? "未选择设备" : card.IsCopy ? "已选电脑副本 · 只读" :
+                (ignored ? "已忽略告警 · " : "已选 ") + "SD " + card.Root.Substring(0, 2) + " · " + card.Format;
+            row.Children.Add(StationText(target, tone, 13, true));
+            string detail = card == null ? "无需接卡，也能排障和查错" : "Atmosphère " + (inventory.Version ?? "未知") +
+                "  /  自启 " + inventory.Flags + "  /  悬浮组件 " + inventory.Overlays;
+            var info = StationText("   /   " + detail, "Sub", 13);
+            info.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (card != null)
+            {
+                info.ToolTip = detail;
+                // Preserve the warning and both counts on a compact dashboard.
+                string compact = "  /  AMS " + (inventory.Version ?? "未知") + " · 自启 " + inventory.Flags + " · 悬浮 " + inventory.Overlays;
+                row.SizeChanged += (s, e) => info.Text = e.NewSize.Width < 520 ? compact : "   /   " + detail;
+            }
+            row.Children.Add(info);
+            return row;
+        }
+
+        // Only the hub's static controls are reused. Device status is a new row on
+        // every visit and refresh. No scan results, plans or file tables are cached.
+        DockPanel stationPage;
+        TextBox stationField;
+        Action<bool> stationFocus;
+
         DockPanel MaintenancePage()
         {
+            if (stationPage != null)
+            {
+                var layout = (Grid)stationPage.Children[0];
+                var fresh = StationContext();
+                Grid.SetRow(fresh, 1);
+                SettleReveal((FrameworkElement)layout.Children[1]);
+                layout.Children.RemoveAt(1);
+                layout.Children.Insert(1, fresh);
+                if (stationField.Text != stationQuery) stationField.Text = stationQuery;
+                if (TargetBlocked || (card != null && card.OffersWarning)) stationFocus(false);
+                return stationPage;
+            }
             var main = new DockPanel { LastChildFill = true, MaxWidth = 810, MaxHeight = 800, VerticalAlignment = VerticalAlignment.Stretch };
             var rows = new Grid { Margin = new Thickness(32, 12, 32, 17) };
             var heading = new DockPanel();
@@ -289,11 +364,7 @@ namespace SwitchPack
             DockPanel.SetDock(slash, Dock.Right);
             sectionBar.Children.Add(slash);
             sectionBar.Children.Add(new Border { Height = 1, Background = ColorOf("Line"), VerticalAlignment = VerticalAlignment.Center });
-            var context = ToolText(TargetBlocked ? "目标未就绪或存在中断，请先核对环境体检并保留现场。" :
-                card == null ? "未选择设备    /    无需接卡，也能排障和查错" :
-                (card.IsCopy ? "电脑副本 · 只读" : "SD " + card.Root.Substring(0, 2) + "  ·  " + card.Format) + "    /    Atmosphère " + (inventory.Version ?? "未知") +
-                "    /    自启 " + inventory.Flags + "    /    悬浮组件 " + inventory.Overlays, TargetBlocked ? "Red" : "Sub", 13, TargetBlocked);
-            context.VerticalAlignment = VerticalAlignment.Center;
+            var context = StationContext();
             var action = StationAction(true);
             var search = StationSearch();
             var workbench = StationAction(false);
@@ -314,6 +385,7 @@ namespace SwitchPack
                 ((TextBlock)name.Children[1]).FontSize = compact ? 26 : 36;
             };
             main.Children.Add(rows);
+            stationPage = main;
             return main;
         }
 

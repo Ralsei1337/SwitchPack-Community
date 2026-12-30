@@ -32,14 +32,27 @@ namespace SwitchPack
             controls.IsEnabled = selector.IsEnabled && theme.Particles > 0;
             controls.Opacity = controls.IsEnabled ? 1 : .45;
             MotionPolicy();
-            UpdateParticles(true);
         }
 
+        Size lastSample;
+        int lastEffect, lastDensity, lastColor, lastSpeed;
+        bool lastEconomy;
         void UpdateParticles(bool restart = false)
         {
             var layer = Get<Canvas>("Sparks");
             var size = Get<Grid>("Stage").RenderSize;
             bool show = Decorated && section != Section.Games && theme.Particles > 0 && Live && !Switching && size.Width > 0;
+            // A wallpaper, palette or tab change is not a new particle field.
+            if (show && (theme.Particles != lastEffect || theme.Density != lastDensity || theme.ParticleColor != lastColor ||
+                theme.Speed != lastSpeed || Economy != lastEconomy))
+            {
+                lastEffect = theme.Particles;
+                lastDensity = theme.Density;
+                lastColor = theme.ParticleColor;
+                lastSpeed = theme.Speed;
+                lastEconomy = Economy;
+                restart = true;
+            }
             // While sizing, rescale the existing particle field instead of allocating
             // dozens of shapes and clocks on every intermediate WM_SIZE.
             if (show && !restart && layer.Children.Count != 0 && lastStage.Width > 0 && lastStage.Height > 0)
@@ -58,8 +71,9 @@ namespace SwitchPack
             }
             var sample = Get<Canvas>("SampleSparks");
             bool preview = show && section == Section.Themes && studio == Studio.Effects && sample.ActualWidth > 0;
-            if (restart || preview != (sample.Children.Count != 0))
+            if (restart || preview != (sample.Children.Count != 0) || (preview && lastSample != sample.RenderSize))
             {
+                lastSample = sample.RenderSize;
                 ClearParticles(sample);
                 if (preview) PopulateParticles(sample, sample.RenderSize);
             }

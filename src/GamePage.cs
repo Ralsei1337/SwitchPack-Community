@@ -112,14 +112,40 @@ namespace SwitchPack
 
         DockPanel GamePage()
         {
-            var motion = TargetBlocked ? GameMotion.None : nextGameMotion;
+            // Live includes the system and user motion policies. Never defer a cue until focus returns.
+            var motion = TargetBlocked || !Live || Economy ? GameMotion.None : nextGameMotion;
             nextGameMotion = GameMotion.None;
             var main = new DockPanel();
-            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var header = new DockPanel();
+            // Adjust spacing, not type or hit areas. Page-local resources also reach a replacement
+            // report without rebuilding the input rail or attaching a resize handler to each clue.
+            bool? compact = null;
+            Action<double> fit = height =>
+            {
+                bool tight = height < 460;
+                if (compact == tight) return;
+                compact = tight;
+                header.Margin = new Thickness(0, 0, 0, tight ? 6 : 12);
+                main.Resources["GameHeaderHeight"] = tight ? 46d : 54d;
+                main.Resources["GameActionHeight"] = tight ? 66d : 74d;
+                main.Resources["GameBodyMargin"] = tight ? new Thickness(17, 7, 17, 8) : new Thickness(17, 14, 17, 14);
+                main.Resources["GameDisplayHeight"] = tight ? 54d : 68d;
+                main.Resources["GameDisplayMargin"] = tight ? new Thickness(0, 5, 0, 6) : new Thickness(0, 10, 0, 12);
+                main.Resources["GameEntryPadding"] = tight ? new Thickness(0, 7, 0, 9) : new Thickness(0, 12, 0, 13);
+            };
+            fit(Get<ScrollViewer>("ToolViewport").ActualHeight);
+            main.SizeChanged += (s, e) => { if (e.HeightChanged) fit(e.NewSize.Height); };
+
             var commands = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var scan = ToolButton("扫描环境", ScanGames);
             scan.IsEnabled = card != null && !TargetBlocked;
             scan.ToolTip = "只读检查所选设备或副本的 contents 和 crash_reports";
+            if (!scan.IsEnabled)
+            {
+                string reason = TargetBlocked ? "有告警、中断或目标未就绪 · 请先核对环境体检" : "请先选择 SD 卡或电脑副本。";
+                scan.ToolTip = scan.ToolTip + "\n" + reason;
+                ToolTipService.SetShowOnDisabled(scan, true);
+            }
             var import = ToolButton("导入报告", PickCrash);
             import.Background = import.BorderBrush = ColorOf("Ink");
             import.Foreground = ColorOf("Card");
@@ -150,7 +176,9 @@ namespace SwitchPack
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3) };
             Grid.SetColumn(results, 2);
             var submit = new Border { BorderBrush = TintOf("RailInk", .2), BorderThickness = new Thickness(0, 1, 0, 0),
-                Background = TintOf("RailInk", .04), Padding = new Thickness(17, 6, 17, 6), MinHeight = 74 };
+                Background = TintOf("RailInk", .04), Padding = new Thickness(17, 2, 17, 2) };
+            submit.SetResourceReference(FrameworkElement.MinHeightProperty, "GameActionHeight");
+
             Action<GameMotion> present = cue =>
             {
                 var session = check != null && TargetBlocked && !check.Blocked ? null : check;
@@ -203,8 +231,10 @@ namespace SwitchPack
                 status.Margin = new Thickness(16, 0, 10, 0);
                 row.Children.Add(status);
             }
-            return new Border { Child = row, MinHeight = 54, Padding = new Thickness(17, 6, 17, 6),
+            var header = new Border { Child = row, Padding = new Thickness(17, 6, 17, 6),
                 BorderBrush = input ? TintOf("RailInk", .20) : ColorOf("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
+            header.SetResourceReference(FrameworkElement.MinHeightProperty, "GameHeaderHeight");
+            return header;
         }
 
         Button GameRailButton(string text, Action action)
@@ -367,7 +397,7 @@ namespace SwitchPack
             return scroll;
         }
 
-        DockPanel GamePaper(StackPanel body, string caption, string hint, Button action, GameMotion motion)
+        DockPanel GamePaper(StackPanel body, string caption, string hint, Button action, GameMotion motion, GameCheck session = null)
         {
             var paper = new DockPanel();
             var footer = new DockPanel();
@@ -387,24 +417,41 @@ namespace SwitchPack
             DockPanel.SetDock(frame, Dock.Right);
             footer.Children.Add(frame);
             var next = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            next.Children.Add(ToolText(caption, action.IsEnabled ? "Ink" : "Gold", 15, true));
+            var heading = new DockPanel();
+            heading.Children.Add(ToolText(caption, action.IsEnabled ? "Ink" : "Gold", 15, true));
+            if (!action.IsEnabled)
+            {
+                action.ToolTip = hint;
+                ToolTipService.SetShowOnDisabled(action, true);
+            }
+            else if (session != null && session.Trials.Count > 0)
+            {
+                // The comparison can be below the fold. Count the current manual entries, not saves.
+                int normal = session.Trials.Values.Count(value => value);
+                var feedback = ToolText("手动记录  ·  正常 " + normal + "  /  仍异常 " + (session.Trials.Count - normal), "Sub", 13, true);
+                feedback.Margin = new Thickness(14, 0, 0, 0);
+                heading.Children.Add(feedback);
+                if (motion == GameMotion.Trial) Reveal(feedback, -5, 0, 0, 185);
+            }
+            next.Children.Add(heading);
             next.Children.Add(ToolText(hint, action.IsEnabled ? "Sub" : "Ink"));
             footer.Children.Add(next);
-            var bottom = new Border { Child = footer, MinHeight = 74, Background = ColorOf("Inner"), Padding = new Thickness(17, 10, 17, 10),
+            var bottom = new Border { Child = footer, Background = ColorOf("Inner"), Padding = new Thickness(17, 6, 17, 6),
                 BorderBrush = ColorOf("Line"), BorderThickness = new Thickness(0, 1, 0, 0) };
+            bottom.SetResourceReference(FrameworkElement.MinHeightProperty, "GameActionHeight");
             DockPanel.SetDock(bottom, Dock.Bottom);
             paper.Children.Add(bottom);
-            body.Margin = new Thickness(17, 14, 17, 14);
+            body.SetResourceReference(FrameworkElement.MarginProperty, "GameBodyMargin");
             paper.Children.Add(GameScroll(body));
-            if (motion == GameMotion.Report) Reveal(next, -8, 0, 100, 265);
-            if (motion == GameMotion.Trial) Reveal(frame, 0, 6, 45, 245);
+            if (motion == GameMotion.Report && action.IsEnabled) Reveal(next, 0, 4, 55, 205);
             return paper;
         }
 
         // The readout uses the same opaque surface in both themes, independent of any wallpaper.
         Border GameDisplay(FrameworkElement reading, FrameworkElement accessory, double inset)
         {
-            var screen = new DockPanel { MinHeight = 68 };
+            var screen = new DockPanel();
+            screen.SetResourceReference(FrameworkElement.MinHeightProperty, "GameDisplayHeight");
             screen.Resources["Ink"] = ColorOf("RailInk");
             screen.Resources["Blue"] = ColorOf("Signal");
             var end = new Grid();
@@ -537,9 +584,10 @@ namespace SwitchPack
             else reading = ToolText(session.Blocked ? "目标未就绪" : "按现象排查   /   " + GameCheck.Contexts[session.Context],
                 session.Blocked ? "Signal" : "RailInk", 20, true);
             var screen = GameDisplay(reading, lookup, 9);
-            screen.Margin = new Thickness(0, 10, 0, 12);
+            screen.SetResourceReference(FrameworkElement.MarginProperty, "GameDisplayMargin");
             list.Children.Add(screen);
-            if (motion == GameMotion.Report) Reveal(screen, 10, 0, 0, 280);
+            // Keep the lookup target, source notices and diagnostic advice stationary and readable.
+            if (motion == GameMotion.Report) Reveal(reading, 7, 0, 0, 225);
             if (error != null)
             {
                 var advice = ToolText(error.Detail, "Ink", 14);
@@ -570,12 +618,13 @@ namespace SwitchPack
             var lines = new StackPanel();
             lines.Children.Add(ToolText(title, tone ?? "Ink", 16, true));
             if (extra != null) lines.Children.Add(extra);
-            var note = ToolText(detail, "Sub", 14);
+            var note = ToolText(detail, tone == null ? "Sub" : "Ink", 14);
             note.Margin = new Thickness(0, 4, 0, 0);
             lines.Children.Add(note);
             row.Children.Add(lines);
-            return new Border { Child = row, BorderBrush = ColorOf("Line"), BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(0, 12, 0, 13) };
+            var entry = new Border { Child = row, BorderBrush = ColorOf("Line"), BorderThickness = new Thickness(0, 1, 0, 0) };
+            entry.SetResourceReference(Border.PaddingProperty, "GameEntryPadding");
+            return entry;
         }
 
         FrameworkElement GameFindings(GameCheck session, GameMotion motion)
@@ -591,20 +640,20 @@ namespace SwitchPack
                 rows.Children.Add(GameEntry(++index, "上次排障单 · 历史快照", "设备有变化或已刷新。以下线索来自上次扫描，仍可记录主机复测；检查新目标请重新扫描。", "Gold"));
             if (session.Trials.Count > 0)
             {
-                var comparison = GameEntry(++index, "实机对照  ·  手动记录", session.Comparison(), "Green", GameOutcomes(session));
+                // Only individual outcomes carry a success colour, never the comparison as a whole.
+                var comparison = GameEntry(++index, "实机对照  ·  手动记录", session.Comparison(), "Ink", GameOutcomes(session));
                 rows.Children.Add(comparison);
-                if (motion == GameMotion.Trial) Reveal(comparison, -9, 0, 0, 285);
+                if (motion == GameMotion.Trial) Reveal(comparison, 0, 5, 35, 210);
             }
             foreach (var clue in session.Findings)
                 if (clue != error && clue != source) rows.Children.Add(GameEntry(++index, clue.Title, clue.Detail, clue.Attention ? "Gold" : null));
             if (source != null && session.Linked && gameCode.Length == 0) rows.Children.Add(GameEntry(++index, "报告来源", source.Detail));
             list.Children.Add(rows);
-            if (motion == GameMotion.Report) Reveal(rows, 0, 10, 55, 295);
             var trial = ToolButton("记录复测  ·  " + session.Trials.Count, () => RecordTrial(session), true);
             trial.IsEnabled = !session.Blocked && !TargetBlocked;
             trial.FontSize = 16;
             trial.Tag = "pill";
-            return trial.IsEnabled ? GamePaper(list, "下一步", "保持其他条件不变，在主机上按原场景复测。", trial, motion) :
+            return trial.IsEnabled ? GamePaper(list, "下一步", "保持其他条件不变，在主机上按原场景复测。", trial, motion, session) :
                 GamePaper(list, "暂停复测", "保留现场，先在环境体检核对告警或中断记录。", trial, motion);
         }
 

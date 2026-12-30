@@ -3,7 +3,7 @@
 param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-$release='SwitchPack-Community-3.0.0-rc.5'
+$release='SwitchPack-Community-3.0.0-rc.6'
 $dist=Join-Path $PSScriptRoot 'dist'
 $sourceFiles=@(
     '.editorconfig','.gitattributes','.gitignore',

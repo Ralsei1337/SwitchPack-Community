@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Local package planner and reversible SD updates")]
 [assembly: AssemblyProduct("SwitchPack Community")]
 [assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.5")]
-[assembly: AssemblyInformationalVersion("3.0.0-rc.5")]
+[assembly: AssemblyFileVersion("3.0.0.6")]
+[assembly: AssemblyInformationalVersion("3.0.0-rc.6")]
 namespace SwitchPack
 {
     partial class Shell
@@ -379,9 +379,41 @@ namespace SwitchPack
             return CanWrite && task != null && task.Target == card && task.Snapshot == history.Key;
         }
 
+        // Counts are never interpolated. The fine lines show the share of entries in
+        // the current plan, not bytes or write progress. Unknowns stay blank.
+        void PaintMetrics()
+        {
+            bool animate = section == Section.Home && Live && !TargetBlocked && plan != null;
+            int total = plan == null ? 0 : plan.Items.Count;
+            for (int i = 0; i < 5; i++)
+            {
+                bool available = plan != null && (plan.Target != null || i == (int)ActionKind.Add || i == (int)ActionKind.Ignore);
+                int count = available ? plan.Count((ActionKind)i) : 0;
+                string number = available ? count.ToString("N0") : "—";
+                var metric = Label("M" + i);
+                if (number != metric.Text)
+                {
+                    metric.Text = number;
+                    if (animate && available) Reveal(metric, 0, 6, i * 22, 205);
+                    else SettleReveal(metric);
+                }
+                var track = Get<Border>("ShareTrack" + i);
+                double share = total == 0 ? 0 : count / (double)total;
+                track.Visibility = available && total > 0 ? Visibility.Visible : Visibility.Hidden;
+                ((StackPanel)metric.Parent).ToolTip = track.Visibility == Visibility.Visible ?
+                    "占预览条目 " + share.ToString("P1") + "  ·  按条目数统计，非写入进度" : null;
+                var line = Get<Border>("Share" + i);
+                var scale = (ScaleTransform)line.RenderTransform;
+                if (scale.IsFrozen) line.RenderTransform = scale = scale.Clone();
+                if ((double)scale.GetAnimationBaseValue(ScaleTransform.ScaleXProperty) != share)
+                    MoveTo(scale, ScaleTransform.ScaleXProperty, share, animate && !Economy ? 300 : 0, Decel);
+            }
+        }
+
         void Paint()
         {
             if (Busy) { StopMeter(); ReleasePress(false); ClearContact(); ChangeHover(null); StopMotion(); }
+            if (TargetBlocked || (card != null && card.OffersWarning)) SettleReveal(Get<Border>("DrivePanel"));
             PaintNavigation();
             UpdateAmbient();
             if (card == null)
@@ -421,31 +453,26 @@ namespace SwitchPack
             Text("BuildInfo", package == null ? "只使用你信任的包。程序不下载固件。" : "可识别 " + package.Files.Count(f => f.Kind != Group.Protected).ToString("N0") + " 个文件  ·  " + Safe.Size(package.Length) + "  ·  点击重新选包");
             Text("KeepTitle", strategy == "Custom" ? "自定义保留规则" : "保留优先");
             Text("KeepDesc", strategy == "Custom" ? "已调整分类规则，点击右上角查看或修改" : "更新核心，保留同名应用和配置，补齐缺失项");
-            foreach (string k in new[]
-            {
-                "Keep",
-                "Core",
-                "Quiet"
-            }
-
-            )
+            foreach (string k in new[] { "Keep", "Core", "Quiet" })
             {
                 bool selected = strategy == k || (k == "Keep" && strategy == "Custom");
                 Button(k).Background = ColorOf(selected ? "BlueBg" : "Inner");
                 Button(k).BorderBrush = ColorOf(selected ? "Blue" : "Line");
-                Text(k + "Dot", selected ? "\uE73E" : "\uEA3A");
-                Label(k + "Dot").Foreground = ColorOf(selected ? "Blue" : "Sub");
+                var pin = Get<Border>(k + "Pin");
+                pin.Background = selected ? ColorOf("Signal") : Brushes.Transparent;
+                pin.BorderBrush = ColorOf(selected ? "SignalInk" : "Sub");
+                var dot = Label(k + "Dot");
+                dot.Foreground = ColorOf("SignalInk");
+                if (selected && dot.Text.Length == 0 && section == Section.Home && Live && !Economy)
+                {
+                    var zoom = pin.RenderTransform as ScaleTransform;
+                    if (zoom == null || zoom.IsFrozen) pin.RenderTransform = zoom = new ScaleTransform();
+                    Tween(zoom, ScaleTransform.ScaleXProperty, .72, 1, 195, Hero);
+                    Tween(zoom, ScaleTransform.ScaleYProperty, .72, 1, 195, Hero);
+                }
+                dot.Text = selected ? "\uE73E" : "";
             }
-
-            for (int i = 0; i < 5; i++)
-            {
-                bool available = plan != null && (plan.Target != null || i == (int)ActionKind.Add || i == (int)ActionKind.Ignore);
-                string number = available ? plan.Count((ActionKind)i).ToString("N0") : "—";
-                var metric = Label("M" + i);
-                if (number != metric.Text && section == Section.Home && !TargetBlocked && plan != null)
-                    Reveal(metric, 0, 12, i * 45, 290);
-                Text("M" + i, number);
-            }
+            PaintMetrics();
             Text("M0Hint", plan != null && plan.Target == null ? "候选文件" : "新增");
             Text("Space", plan == null ? "" : plan.Target == null ? "包内预览 · 未与卡比对" : "暂存估算 " + Safe.Size(plan.Needed) + "  ·  另留 128 MiB");
             foreach (string name in new[]

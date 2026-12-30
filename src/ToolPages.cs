@@ -67,7 +67,7 @@ namespace SwitchPack
             Grid.SetColumn(panel, 1);
             strip.Children.Add(panel);
             Top(main, strip);
-            Reveal(source, -8, 0, 0, 260);
+            if (enteringTool) Reveal(source, -8, 0, 0, 260);
         }
 
         // Empty states use a fixed drafting grid. Only the illustration scales, never text or controls.
@@ -138,8 +138,11 @@ namespace SwitchPack
             var plate = new Border { Background = ColorOf("Rail"), Child = diagram };
             Grid.SetColumn(plate, 1);
             page.Children.Add(plate);
-            Reveal(heading, -8, 0, 0, 270);
-            Reveal(diagram, 0, 8, 55, 310);
+            if (enteringTool)
+            {
+                Reveal(heading, -8, 0, 30, 245);
+                Reveal(diagram, 0, 8, 64, 265);
+            }
             return new Border { BorderBrush = ColorOf("Line"), BorderThickness = new Thickness(1), Child = page };
         }
 
@@ -166,7 +169,7 @@ namespace SwitchPack
                     HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top });
                 cell.Children.Add(readings[i]);
                 strip.Children.Add(cell);
-                Reveal(readings[i], 0, 6, 45 * (i + 1), 260);
+                if (enteringTool) Reveal(readings[i], 0, 6, 45 * (i + 1), 260);
             }
             Top(main, new Border { Background = ColorOf("Card"), BorderBrush = ColorOf("Line"), BorderThickness = new Thickness(0, 1, 1, 1),
                 Margin = new Thickness(0, 0, 0, 10), Child = strip });
@@ -415,7 +418,7 @@ namespace SwitchPack
                     p.Files.Count(f => f.Kind == Group.Module && Layout.Flag(f.Path)) + " 个自启标志"));
             }
             panel.Children.Add(info);
-            Reveal(info, first ? -8 : 8, 0, first ? 0 : 45, 270);
+            if (enteringTool) Reveal(info, first ? -8 : 8, 0, first ? 0 : 45, 270);
             var tile = Surface(panel);
             tile.Background = ColorOf("Card");
             tile.Margin = new Thickness(first ? 0 : 5, 0, first ? 5 : 0, 10);

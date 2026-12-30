@@ -14,7 +14,8 @@ namespace SwitchPack
     {
         internal const double Bleed = 48;
         internal readonly Rectangle Atlas;
-        readonly Rectangle light, lens;
+        readonly Rectangle light, lens, rim, prism;
+        readonly TranslateTransform rimShift = new TranslateTransform(), prismShift = new TranslateTransform();
         readonly TranslateTransform mapShift = new TranslateTransform(), lightShift = new TranslateTransform(),
             gaugeShift = new TranslateTransform(), lensShift = new TranslateTransform();
         internal RelayScene Scene { get; private set; }
@@ -29,9 +30,13 @@ namespace SwitchPack
         internal bool Following { get; private set; }
         internal bool Ticking { get; private set; }
 
-        internal MouseDepth(Rectangle atlas, Rectangle light, FrameworkElement gauges, Rectangle lens, FrameworkElement particles)
+        internal MouseDepth(Rectangle atlas, Rectangle light, FrameworkElement gauges, Rectangle lens, FrameworkElement particles,
+            Rectangle edgeLight, Rectangle edgePrism)
         {
             Atlas = atlas; this.light = light; this.lens = lens;
+            rim = edgeLight; prism = edgePrism;
+            rim.RenderTransform = rimShift;
+            prism.RenderTransform = prismShift;
             Atlas.Margin = light.Margin = lens.Margin = new Thickness(-Bleed);
             Atlas.RenderTransform = mapShift;
             ((Grid)Atlas.Parent).RenderTransform = drift;
@@ -59,11 +64,49 @@ namespace SwitchPack
             dc.DrawEllipse(glow, null, at, radius, radius);
         }
 
+        // Two narrow optical strips. The local coordinate system starts at the outer
+        // edge; neither strip contains a copy of the wallpaper or crosses its centre.
+        static Brush EdgeLight(Color tint, bool daylight, bool near)
+        {
+            var drawing = new DrawingGroup();
+            var frost = ThemeDesign.Mix(tint, Colors.White, daylight ? .68 : .42);
+            var clear = Color.FromArgb(0, tint.R, tint.G, tint.B);
+            using (var dc = drawing.Open())
+            {
+                if (near) dc.PushTransform(new MatrixTransform(-1, 0, 0, 1, 150, 0));
+                dc.PushTransform(new ScaleTransform(1, 1.85));
+                Bloom(dc, new Point(8, near ? 168 : 90), 132, tint, daylight ? .76 : .52, false);
+                Bloom(dc, new Point(12, near ? 133 : 111), 74, frost, .77, false);
+                dc.Pop();
+                // Feathered diagonal light and an offset pair of hairlines, never a full-screen blur.
+                var beam = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(0,1) };
+                beam.GradientStops.Add(new GradientStop(clear, 0));
+                beam.GradientStops.Add(new GradientStop(frost, .42));
+                beam.GradientStops.Add(new GradientStop(clear, 1));
+                dc.PushTransform(new MatrixTransform(1, 0, -.31, 1, 101, near ? 136 : 42));
+                dc.PushOpacity(daylight ? .34 : .22);
+                dc.DrawRectangle(beam, null, new Rect(0,0,20,306));
+                dc.Pop();
+                dc.DrawRectangle(beam, null, new Rect(-5,0,1,306));
+                dc.DrawRectangle(beam, null, new Rect(26,27,2,244));
+                dc.Pop();
+                if (near) dc.Pop();
+            }
+            return Plate(drawing, new Rect(0,0,150,512));
+        }
+
         internal void Arrange(double w, double h, bool daylight, Color tint)
         {
             if (size.Width == w && size.Height == h && day == daylight && accent == tint) return;
+            bool recolor = rim.Fill == null || day != daylight || accent != tint;
             size = new Size(w, h); day = daylight; accent = tint;
-            if (w < 1 || h < 1) { light.Fill = lens.Fill = null; return; }
+            if (w < 1 || h < 1) { light.Fill = lens.Fill = rim.Fill = prism.Fill = null; return; }
+            rim.Width = prism.Width = Math.Min(168, w * .25 + 16);
+            if (recolor)
+            {
+                rim.Fill = EdgeLight(tint, daylight, false);
+                prism.Fill = EdgeLight(tint, daylight, true);
+            }
             amplitude = Math.Min(1, Math.Min(w / 440, h / 490));
             var box = Rect.Inflate(new Rect(size), Bleed, Bleed);
             // These translucent layers are vector drawings, not copies of the underlying image.
@@ -152,6 +195,10 @@ namespace SwitchPack
             int next = run && Following && Atlas.Fill != null ? tempo : 0;
             if (next == driftTempo) return;
             driftTempo = next;
+            // Follow the existing cover clock policy, including F7 and loss of focus.
+            rim.Visibility = prism.Visibility = next == 0 ? Visibility.Collapsed : Visibility.Visible;
+            rim.BeginAnimation(UIElement.OpacityProperty, next == 0 ? null : RelayScene.Cycle(.61, .15, 11.6 * 100 / next));
+            prism.BeginAnimation(UIElement.OpacityProperty, next == 0 ? null : RelayScene.Cycle(.56, -.14, 8.4 * 100 / next));
             drift.BeginAnimation(TranslateTransform.XProperty, next == 0 ? null : RelayScene.Cycle(0, 11, 12.8 * 100 / next));
             drift.BeginAnimation(TranslateTransform.YProperty, next == 0 ? null : RelayScene.Cycle(0, -5, 9.2 * 100 / next));
         }
@@ -204,6 +251,8 @@ namespace SwitchPack
             // Non-short-circuit OR: all planes advance on the same compositor tick.
             bool moving = Move(mapShift, 14, 10, far) | Move(lightShift, 28, 19, mid) |
                 Move(gaugeShift, -11, -8, gauge) | Move(lensShift, -42, -29, near);
+            if (driftTempo != 0 || far >= 1)
+                moving |= Move(rimShift, 9, 22, far) | Move(prismShift, -13, -26, near);
             if (Scene != null && Scene.Tracks.Count != 0) Scene.Look(mapShift.X, mapShift.Y);
             return moving;
         }
@@ -227,7 +276,7 @@ namespace SwitchPack
         {
             var stage = Get<Grid>("Stage");
             depth = new MouseDepth(Get<Rectangle>("DepthAtlas"), Get<Rectangle>("DepthLight"), Get<Grid>("DepthGauges"),
-                Get<Rectangle>("DepthLens"), Get<Grid>("DepthParticles"));
+                Get<Rectangle>("DepthLens"), Get<Grid>("DepthParticles"), Get<Rectangle>("DepthRim"), Get<Rectangle>("DepthPrism"));
             View.PreviewMouseMove += (s, e) => {
                 if (depth.Following && !modal && e.LeftButton == MouseButtonState.Released)
                     depth.Aim(e.GetPosition(stage), stage.RenderSize);

@@ -1,12 +1,14 @@
 # SwitchPack Community · NS 维护工具箱
 
-**3.0.0-rc.5 公开测试版 · Windows 10/11 x64 · .NET Framework 4.8** · 简体中文 · [English](docs/English.md)
+**3.0.0-rc.6 · AURA 公开测试版 · Windows 10/11 x64 · .NET Framework 4.8** · 简体中文 · [English](docs/English.md)
 
 在电脑上排查 Switch 游戏黑屏、卡死、闪退和报错，检查 SD 环境，比较本地整合包。需要换包时，先预览文件清单，默认保留已有软件和个人设置，不清空目录、不覆盖启动菜单。
 
+**RC6 更新**：修复导航黄线，改进维护中枢，新增[主页取景与环境光](docs/Themes.md)和[唱盘播放器](docs/Companion.md)。**发行页的 Windows 便携包已包含完整角色主题**，无需单独下载图集。详见[变更记录](CHANGELOG.md)。
+
 ## 参与公开测试
 
-**[下载 Windows x64 便携版](https://github.com/Ralsei1337/SwitchPack-Community/releases/download/v3.0.0-rc.5/SwitchPack-Community-3.0.0-rc.5-win-x64.zip)** · [发行说明与 SHA-256 校验值](https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.5) · [反馈问题](https://github.com/Ralsei1337/SwitchPack-Community/issues/new/choose)
+**[下载 Windows x64 便携版](https://github.com/Ralsei1337/SwitchPack-Community/releases/download/v3.0.0-rc.6/SwitchPack-Community-3.0.0-rc.6-win-x64.zip)** · [发行说明与 SHA-256 校验值](https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.6) · [反馈问题](https://github.com/Ralsei1337/SwitchPack-Community/issues/new/choose)
 
 1. 从项目发行页下载文件名以 `-win-x64.zip` 结尾的便携版。程序未签名，Windows SmartScreen 可能提示。请先核对 ZIP 的 SHA-256，来源不明或校验不符时不要运行。
 2. 把整个 ZIP 解压到电脑上的新文件夹，打开 `SwitchPack/SwitchPack.exe`。升级前请退出旧版，旧目录和自备包可原样保留。
@@ -18,7 +20,9 @@
 
 **导航**：点击顶栏「维护中枢」返回首页。`Ctrl+K` 或「切换工具」可按名称筛选，回车打开首项，`Esc` 返回。首页可直接输入错误码并回车。黑色「换包工作台」入口只切换页面，不提交更改。深浅色按钮在顶栏，外观需到「主题工坊」主动保存。
 
-公开版保留矢量掌机封面、六套渐变配色、按钮动效和自定义壁纸。`F7` 切换本次运行的鼠标景深与底图漂移，`F8` 查看界面回调间隔。卡顿时可在「主题工坊 → 特效设置」启用轻量模式。第三方插画和角色动画素材不随包提供，程序也不会联网取图。
+RC6 便携包附带 24 套《明日方舟：终末地》干员主题、陈千语分层动态图集、4 套 AI 娘主题、初音未来和洛天依立绘。请完整解压并保留 `themes/`。在主题工坊选择陈千语，回到维护中枢左右分栏后按 `F6` 切换动静图，`F7` 切换景深与环境光，`F8` 查看界面回调间隔。卡顿时可开启轻量模式。
+
+第三方美术不适用程序的 MIT 许可，署名及来源见便携包中的 `themes/CREDITS.md` 和 `themes/operators/CREDITS.md`。源码与自动构建产物不含这些角色素材；缺图时仍可使用矢量封面、内置配色和自定义壁纸。程序不会联网取图。
 
 ## 游戏打不开，先做什么？
 
@@ -73,7 +77,7 @@
 .\release.ps1         # 重新构建、运行测试，按白名单打包并校验
 ```
 
-- 开发构建入口为 `build/SwitchPack.exe`。`release.ps1` 在 `dist/` 下生成源码 ZIP、便携 ZIP 和本次构建的 `SHA256SUMS.txt`。核对下载包时，在下载目录运行 `Get-FileHash .\SwitchPack-Community-3.0.0-rc.5-win-x64.zip -Algorithm SHA256`，对照同一版本发行页的校验值。
+- 开发构建入口为 `build/SwitchPack.exe`。`release.ps1` 在 `dist/` 下生成源码 ZIP、便携 ZIP 和本次构建的 `SHA256SUMS.txt`。核对下载包时，在下载目录运行 `Get-FileHash .\SwitchPack-Community-3.0.0-rc.6-win-x64.zip -Algorithm SHA256`，对照同一版本发行页的校验值。
 - 测试只在 `build/fixture-*` 中创建小型模拟卡，不枚举真实设备。截图工具只使用合成数据。
 - [发布核对表](docs/Release.md) · [报告问题](SECURITY.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md)
 
