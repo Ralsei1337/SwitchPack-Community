@@ -1,55 +1,526 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sh="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="SwitchPack · SD 卡整合包管理" Width="1080" Height="776" MinWidth="940" MinHeight="540" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sh="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="SwitchPack · NS 维护工具箱" Width="1236" Height="790" MinWidth="940" MinHeight="540" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="HarmonyOS Sans SC, Microsoft YaHei UI, Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
  <sh:WindowChrome.WindowChrome><sh:WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/></sh:WindowChrome.WindowChrome>
  <Window.Resources>
-  <SolidColorBrush x:Key="Canvas" Color="#0E1420"/><SolidColorBrush x:Key="Card" Color="#171F2D"/><SolidColorBrush x:Key="Inner" Color="#101724"/><SolidColorBrush x:Key="Line" Color="#2C374A"/><SolidColorBrush x:Key="Ink" Color="#F0F4FA"/><SolidColorBrush x:Key="Sub" Color="#A1B0C6"/><SolidColorBrush x:Key="Soft" Color="#202B3E"/><SolidColorBrush x:Key="Blue" Color="#78B6FF"/><SolidColorBrush x:Key="Red" Color="#FF7C85"/><SolidColorBrush x:Key="BlueBg" Color="#172D4C"/><SolidColorBrush x:Key="RedBg" Color="#3B2330"/><SolidColorBrush x:Key="Gold" Color="#F8C577"/><SolidColorBrush x:Key="GoldBg" Color="#322B23"/><SolidColorBrush x:Key="Green" Color="#60DBAF"/><SolidColorBrush x:Key="GreenBg" Color="#163730"/>
+  <DrawingBrush x:Key="Etch" TileMode="Tile" Viewport="0,0,7,7" ViewportUnits="Absolute" Viewbox="0,0,7,7" ViewboxUnits="Absolute">
+   <DrawingBrush.Drawing><GeometryDrawing Geometry="M-1,8 L8,-1 M-1,1 L1,-1 M6,8 L8,6"><GeometryDrawing.Pen><Pen Brush="#63787878" Thickness="1.3"/></GeometryDrawing.Pen></GeometryDrawing></DrawingBrush.Drawing>
+  </DrawingBrush>
+  <Style x:Key="chapter" TargetType="TextBlock"><Setter Property="FontFamily" Value="{DynamicResource DisplayFace}"/><Setter Property="FontSize" Value="12"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource Sub}"/></Style>
+  <!-- Graphite shell / neutral documents. Signal is a fill, never yellow text on white. -->
+  <SolidColorBrush x:Key="Canvas" Color="#151515"/><SolidColorBrush x:Key="Card" Color="#222222"/>
+  <SolidColorBrush x:Key="Inner" Color="#1C1C1C"/><SolidColorBrush x:Key="Line" Color="#494949"/>
+  <SolidColorBrush x:Key="Ink" Color="#F5F5F5"/><SolidColorBrush x:Key="Sub" Color="#C3C3C3"/>
+  <SolidColorBrush x:Key="Soft" Color="#343434"/><SolidColorBrush x:Key="Blue" Color="#FFF670"/>
+  <SolidColorBrush x:Key="BlueBg" Color="#383824"/><SolidColorBrush x:Key="Red" Color="#FF948C"/>
+  <SolidColorBrush x:Key="RedBg" Color="#422523"/><SolidColorBrush x:Key="Gold" Color="#FFC183"/>
+  <SolidColorBrush x:Key="GoldBg" Color="#3B2E20"/><SolidColorBrush x:Key="Green" Color="#75E2BD"/>
+  <SolidColorBrush x:Key="GreenBg" Color="#153B31"/><SolidColorBrush x:Key="Plate" Color="#222222"/>
+  <SolidColorBrush x:Key="Signal" Color="#FFFA00"/><SolidColorBrush x:Key="SignalInk" Color="#191919"/>
+  <SolidColorBrush x:Key="Primary" Color="#FFFA00"/><SolidColorBrush x:Key="Rail" Color="#171717"/>
+  <SolidColorBrush x:Key="RailInk" Color="#FAFAFA"/><SolidColorBrush x:Key="RailSub" Color="#CACACA"/>
+  <Style x:Key="switch" TargetType="ToggleButton">
+   <Setter Property="Height" Value="34"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+    <Grid Background="Transparent">
+     <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" FontSize="13"/>
+     <Border x:Name="rail" Width="36" Height="20" CornerRadius="10" Background="{DynamicResource Soft}" BorderThickness="1" BorderBrush="{DynamicResource Sub}" HorizontalAlignment="Right">
+      <Ellipse x:Name="dot" Fill="{DynamicResource Sub}" HorizontalAlignment="Left" Width="12" Height="12" Margin="3,0"/>
+     </Border>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="rail" Property="Background" Value="{DynamicResource Primary}"/><Setter TargetName="rail" Property="BorderBrush" Value="{DynamicResource Ink}"/><Setter TargetName="dot" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="dot" Property="Fill" Value="{DynamicResource SignalInk}"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="rail" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="rangePart" TargetType="RepeatButton">
+   <Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+    <Grid Background="Transparent"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Slider">
+   <Setter Property="Height" Value="22"/><Setter Property="Cursor" Value="Hand"/><Setter Property="IsMoveToPointEnabled" Value="True"/><Setter Property="IsSnapToTickEnabled" Value="True"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+    <Grid Background="Transparent"><Track Name="PART_Track">
+     <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource rangePart}" Background="{DynamicResource Blue}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+     <Track.Thumb><Thumb Width="15"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="14" Height="14" Fill="{DynamicResource Card}" Stroke="{DynamicResource Blue}" StrokeThickness="3"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+     <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource rangePart}" Background="{DynamicResource Line}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+    </Track></Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   <Style x:Key="muted" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="{DynamicResource Sub}"/><Setter Property="FontSize" Value="13"/></Style>
   <Style x:Key="title" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="18"/></Style>
-  <Style x:Key="symbol" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="16"/></Style>
-  <Style x:Key="panel" TargetType="Border"><Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/></Style>
-  <Style TargetType="Button">
-   <Setter Property="Background" Value="{DynamicResource Soft}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="Height" Value="38"/><Setter Property="Padding" Value="14,0"/><Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid><Border Name="outer" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/></Border><Border Name="glow" Background="#FFFFFFFF" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.09"/><Setter TargetName="outer" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="outer" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.17"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.46"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  <Style x:Key="stepNo" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+   <Setter Property="FontFamily" Value="{DynamicResource WideFace}"/><Setter Property="FontWeight" Value="Bold"/>
+   <Setter Property="Foreground" Value="{DynamicResource Canvas}"/><Setter Property="Background" Value="{DynamicResource Ink}"/>
+   <Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="7,3"/><Setter Property="Margin" Value="0,0,11,0"/>
   </Style>
+  <Style x:Key="symbol" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="16"/></Style>
+  <Style x:Key="panel" TargetType="Border"><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{DynamicResource Plate}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="SnapsToDevicePixels" Value="True"/></Style>
+  <Style TargetType="Button">
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Background" Value="{DynamicResource Soft}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="Height" Value="38"/><Setter Property="Padding" Value="14,0"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent"><Grid Name="chrome" RenderTransformOrigin="0.5,0.5"><Border Name="outer" RenderTransformOrigin="0.5,0.5" CornerRadius="2" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/></Border><Border Name="focus" IsHitTestVisible="False" BorderBrush="{DynamicResource Ink}" BorderThickness="2" Margin="-2" Visibility="Collapsed"/><Border Name="glow" Background="{DynamicResource Ink}" CornerRadius="2" Opacity="0" IsHitTestVisible="False"/>
+     <Border Name="trace" IsHitTestVisible="False" Height="2" VerticalAlignment="Bottom" Background="{TemplateBinding Foreground}"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border></Grid></Border><ControlTemplate.Triggers>
+     <Trigger Property="Tag" Value="pill"><Setter TargetName="outer" Property="CornerRadius" Value="24"/><Setter TargetName="glow" Property="CornerRadius" Value="24"/><Setter TargetName="focus" Property="CornerRadius" Value="25"/></Trigger>
+     <Trigger Property="Tag" Value="poster"><Setter TargetName="trace" Property="Background" Value="{DynamicResource Signal}"/><Setter TargetName="trace" Property="Height" Value="4"/></Trigger>
+     <Trigger Property="Tag" Value="cta"><Setter TargetName="outer" Property="Background" Value="Transparent"/></Trigger>
+     <Trigger Property="Tag" Value="tile"><Setter TargetName="outer" Property="CornerRadius" Value="0"/><Setter TargetName="glow" Property="CornerRadius" Value="0"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.08"/><Setter TargetName="outer" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/><Setter TargetName="outer" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.16"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.46"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- An explicit commit, not the default Enter action. The ring is inside the hit target. -->
+  <ControlTemplate x:Key="decision" TargetType="Button">
+   <Border Background="Transparent"><Grid Name="chrome" RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
+    <Border Name="rim" CornerRadius="24" BorderBrush="{DynamicResource Ink}" BorderThickness="1"/>
+    <Border Name="core" CornerRadius="20" Background="{TemplateBinding Background}" Margin="4">
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0,20,0">
+      <Grid Width="22" Margin="0,0,10,0">
+       <Border Background="{TemplateBinding Foreground}" Height="1" VerticalAlignment="Center"/>
+       <Ellipse Width="5" Height="5" HorizontalAlignment="Left" Fill="{TemplateBinding Foreground}"/>
+      </Grid>
+      <ContentPresenter VerticalAlignment="Center"/>
+     </StackPanel>
+    </Border>
+    <Border Name="glow" CornerRadius="20" Margin="4" IsHitTestVisible="False" Background="Black" Opacity="0"/>
+   </Grid></Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.07"/><Setter TargetName="rim" Property="BorderThickness" Value="2"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="rim" Property="BorderThickness" Value="3"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="glow" Property="Opacity" Value="0.16"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="rim" Property="BorderBrush" Value="{DynamicResource Line}"/><Setter TargetName="core" Property="Background" Value="{DynamicResource BlueBg}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
   <Style x:Key="clear" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Sub}"/><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="10,0"/><Setter Property="Height" Value="32"/></Style>
-  <Style x:Key="caption" TargetType="Button" BasedOn="{StaticResource clear}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="Width" Value="40"/><Setter Property="FontSize" Value="12"/></Style>
+  <Style x:Key="railButton" TargetType="Button" BasedOn="{StaticResource clear}">
+   <Setter Property="Foreground" Value="{DynamicResource RailInk}"/><Setter Property="Height" Value="40"/>
+   <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#404040"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#555555"/></Trigger></Style.Triggers>
+  </Style>
+  <Style x:Key="railTab" TargetType="Button" BasedOn="{StaticResource railButton}">
+   <Setter Property="Padding" Value="13,3,13,0"/><Setter Property="BorderThickness" Value="0,0,0,3"/>
+   <Setter Property="Height" Value="56"/><Setter Property="BorderBrush" Value="Transparent"/>
+  </Style>
+  <Style x:Key="caption" TargetType="Button" BasedOn="{StaticResource railButton}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="Width" Value="40"/><Setter Property="FontSize" Value="12"/></Style>
   <Style x:Key="choice" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Height" Value="58"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="14,0"/><Setter Property="Background" Value="{DynamicResource Inner}"/></Style>
-  <Style x:Key="metric" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
- </Window.Resources>
- <Border BorderBrush="{DynamicResource Line}" BorderThickness="1"><Grid>
- <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/><RowDefinition Height="84"/></Grid.RowDefinitions>
- <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-  <Grid Margin="26,0,12,0"><StackPanel Orientation="Horizontal"><Viewbox Width="34" Height="34"><Canvas Width="36" Height="36"><Path Fill="#5FAAFF" Data="M2,9 L23,9 L23,3 L34,12 L23,21 L23,15 L2,15 Z"/><Path Fill="#FF6476" Data="M34,21 L13,21 L13,15 L2,24 L13,33 L13,27 L34,27 Z"/></Canvas></Viewbox><TextBlock Text="SwitchPack" FontFamily="Segoe UI" FontWeight="Bold" FontSize="21" Margin="12,0,0,0"/><Border Height="23" CornerRadius="5" Background="{DynamicResource Soft}" Margin="12,2,0,0" Padding="9,0"><TextBlock Text="社区版  3.0 RC1" FontSize="12" Foreground="{DynamicResource Sub}"/></Border></StackPanel>
-  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" sh:WindowChrome.IsHitTestVisibleInChrome="True">
-   <Button Name="Compare" Style="{StaticResource clear}" Content="副本对比" ToolTip="与电脑已有的 SD 文件副本进行只读比较"/><Button Name="Backup" Style="{StaticResource clear}"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource symbol}" Text="&#xE896;" Foreground="{DynamicResource Sub}"/><TextBlock Text="备份到电脑" Style="{StaticResource muted}" Margin="7,0,0,0"/></StackPanel></Button>
-   <Button Name="Help" Style="{StaticResource clear}"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource symbol}" Text="&#xE897;" Foreground="{DynamicResource Sub}"/><TextBlock Text="使用指南" Style="{StaticResource muted}" Margin="7,0,0,0"/></StackPanel></Button>
-   <Button Name="Theme" ToolTip="切换浅色或深色" Style="{StaticResource caption}" FontSize="17" Content="&#xE706;"/>
-   <Border Width="1" Margin="11,7" Background="{DynamicResource Line}"/><Button Name="Mini" Style="{StaticResource caption}" Content="&#xE921;" ToolTip="最小化"/><Button Name="Maxi" Style="{StaticResource caption}" Content="&#xE922;" ToolTip="最大化或还原"/><Button Name="Close" Style="{StaticResource caption}" Content="&#xE8BB;" ToolTip="关闭"/>
-  </StackPanel></Grid>
- </Border>
- <ScrollViewer Grid.Row="1" Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <Grid Margin="26,16,26,16"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*" MinHeight="309"/><RowDefinition Height="14"/><RowDefinition Height="118"/></Grid.RowDefinitions>
-   <Border Style="{StaticResource panel}" Padding="20,16,20,14"><StackPanel>
-    <Grid Height="55"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="216"/><ColumnDefinition Width="222"/></Grid.ColumnDefinitions>
-     <Border Background="{DynamicResource BlueBg}" Height="48" Width="48" CornerRadius="11" HorizontalAlignment="Left"><Viewbox Width="22" Height="28"><Path Data="M2,2 H15 L24,11 V28 Q24,30 22,30 H2 Q0,30 0,28 V4 Q0,2 2,2 Z M5,5 V12 M9,5 V12 M13,5 V12 M6,23 H18" Stroke="{DynamicResource Blue}" StrokeLineJoin="Round" StrokeThickness="2"/></Viewbox></Border>
-     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Name="Device" Text="目标 SD 卡" Style="{StaticResource title}"/><Border Name="BadgeBox" CornerRadius="5" Margin="11,0,0,0" Height="23" Padding="9,0"><TextBlock Name="Badge" Text="只读检测" FontSize="12"/></Border></StackPanel><TextBlock Name="DiskInfo" Style="{StaticResource muted}" Text="请选择有盘符的 SD 卡" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
-     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"><TextBlock Name="Capacity" Style="{StaticResource muted}" Text="等待设备"/><Border Height="5" CornerRadius="3" Background="{DynamicResource Soft}" Margin="0,10,0,0" Name="Track"><Border Name="Fill" Width="0" HorizontalAlignment="Left" CornerRadius="3"/></Border></StackPanel>
-     <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="Cards" Content="设备详情  ›" ToolTip="切换目标卡或查看目录统计"/><Button Name="Refresh" Margin="10,0,0,0" ToolTip="重新检测（F5）"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource symbol}" Text="&#xE72C;" FontSize="14"/><TextBlock Text="刷新" Margin="7,0,0,0"/></StackPanel></Button></StackPanel>
+  <Style x:Key="metric" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontFamily" Value="{DynamicResource WideFace}"/><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style x:Key="toolFilter" TargetType="ComboBox">
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+   <Setter Property="Background" Value="{DynamicResource Soft}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid>
+     <ToggleButton IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press" Focusable="False" Cursor="Hand">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border CornerRadius="2" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}" BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}" BorderThickness="1"/></ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <DockPanel Margin="12,0" IsHitTestVisible="False">
+      <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{TemplateBinding Foreground}"/>
+      <ContentPresenter VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}"/>
+     </DockPanel>
+     <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+      <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4" CornerRadius="3" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+       <ScrollViewer MaxHeight="288" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+      </Border>
+     </Popup>
     </Grid>
-    <Border Name="AlertBox" CornerRadius="7" Background="{DynamicResource Soft}" Margin="0,12,0,0" Padding="12,9"><DockPanel><TextBlock Name="AlertIcon" Style="{StaticResource symbol}" Text="&#xE946;" Margin="0,0,9,0"/><TextBlock Name="Alert" FontSize="13" Text="不改动 SD 卡，先核对版本和文件。" TextWrapping="Wrap"/></DockPanel></Border>
+   </ControlTemplate></Setter.Value></Setter>
+   <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="10,7"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+     <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3"><ContentPresenter/></Border>
+    </ControlTemplate></Setter.Value></Setter>
+    <Setter Property="Background" Value="Transparent"/>
+    <Style.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource BlueBg}"/></Trigger></Style.Triggers>
+   </Style></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Width" Value="10"/>
+   <Setter Property="MinWidth" Value="10"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Grid Background="Transparent" Margin="2,3">
+     <Track Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="False">
+      <Track.DecreaseRepeatButton><RepeatButton Name="before" Command="ScrollBar.PageLeftCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+       <Border x:Name="thumb" CornerRadius="3" Background="{DynamicResource Sub}" Opacity="0.42"/>
+       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="thumb" Property="Opacity" Value="0.72"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="thumb" Property="Opacity" Value="0.92"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Name="after" Command="ScrollBar.PageRightCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+     </Track>
+    </Grid>
+    <ControlTemplate.Triggers><Trigger Property="Orientation" Value="Vertical">
+     <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True"/>
+     <Setter TargetName="before" Property="Command" Value="ScrollBar.PageUpCommand"/>
+     <Setter TargetName="after" Property="Command" Value="ScrollBar.PageDownCommand"/>
+    </Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="10"/><Setter Property="MinHeight" Value="10"/><Setter Property="Width" Value="Auto"/><Setter Property="MinWidth" Value="0"/></Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType="ToolTip">
+   <Setter Property="Background" Value="{DynamicResource Card}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="10,7"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="HasDropShadow" Value="True"/>
+  </Style>
+ </Window.Resources>
+ <Border BorderBrush="#292929" BorderThickness="1"><Grid><Grid Name="Desk">
+ <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <Border Background="{DynamicResource Rail}" Padding="20,0,6,0">
+  <DockPanel>
+   <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+    <Viewbox Width="34" Height="30"><Canvas Width="34" Height="28"><Path Fill="#FFFA00" Data="M3,4 H22 V0 L34,7 L22,14 V10 H0 Z"/><Path Fill="#FAFAFA" Data="M31,24 H12 V28 L0,21 L12,14 V18 H34 Z"/></Canvas></Viewbox>
+    <TextBlock Text="SWITCHPACK" Foreground="White" FontFamily="{DynamicResource DisplayFace}" FontSize="18" Margin="11,0,0,0"/>
+    <Border Name="VersionLabel" Background="#383838" Height="20" CornerRadius="2" Padding="7,0" Margin="13,0,0,0"><TextBlock Text="RC5 / RELAY" Foreground="#F1F1F1" FontFamily="{DynamicResource WideFace}" FontSize="11"/></Border>
+    <Border Width="1" Margin="20,15,0,15" Background="#4B4B4B"/>
+   </StackPanel>
+   <StackPanel Name="TopCommands" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" sh:WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Name="SwitchTools" AutomationProperties.Name="切换工具" Style="{StaticResource railButton}" ToolTip="切换工具（Ctrl + K）"><StackPanel Orientation="Horizontal">
+     <TextBlock Style="{StaticResource symbol}" Foreground="White" Text="&#xE71D;"/>
+     <TextBlock Text="切换工具" Foreground="White" Margin="8,0,0,0"/>
+     <Border Name="ShortcutLabel" BorderThickness="1" BorderBrush="#696969" CornerRadius="2" Margin="10,0,0,0" Padding="5,1"><TextBlock FontFamily="Consolas" FontSize="12" Text="Ctrl K" Foreground="#DDD"/></Border>
+    </StackPanel></Button>
+    <Button Name="MiniPlay" Visibility="Collapsed" Style="{StaticResource caption}" FontSize="14" Foreground="{DynamicResource Signal}" Content="&#xE768;" ToolTip="播放 / 暂停"/>
+    <Button Name="Help" AutomationProperties.Name="使用指南" Style="{StaticResource caption}" FontSize="17" Content="&#xE9CE;" ToolTip="使用指南（F1）"/>
+    <Button Name="Theme" AutomationProperties.Name="切换浅色或深色" ToolTip="切换浅色或深色" Style="{StaticResource caption}" FontSize="17" Content="&#xE706;"/>
+    <Border Width="1" Height="20" Margin="8,0" Background="#494949"/>
+    <Button Name="Mini" Style="{StaticResource caption}" Content="&#xE921;" ToolTip="最小化"/>
+    <Button Name="Maxi" Style="{StaticResource caption}" Content="&#xE922;" ToolTip="最大化或还原"/>
+    <Button Name="Close" Style="{StaticResource caption}" Content="&#xE8BB;" ToolTip="关闭"/>
+   </StackPanel>
+   <Grid HorizontalAlignment="Left">
+   <Border Name="NavMark" Width="0" Height="3" Background="{DynamicResource Signal}" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
+   <StackPanel Name="TopNav" Orientation="Horizontal" HorizontalAlignment="Left" sh:WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Name="Station" AutomationProperties.Name="维护中枢" Style="{StaticResource railTab}" ToolTip="维护中枢"><StackPanel Orientation="Horizontal">
+     <TextBlock Style="{StaticResource symbol}" Text="&#xE80F;" Foreground="{DynamicResource RailInk}"/>
+     <TextBlock Text="维护中枢" FontSize="14" Foreground="{DynamicResource RailInk}" Margin="9,0,0,0"/>
+    </StackPanel></Button>
+    <Button Name="Palette" AutomationProperties.Name="主题工坊" Style="{StaticResource railTab}" ToolTip="主题工坊"><StackPanel Orientation="Horizontal">
+     <TextBlock Style="{StaticResource symbol}" Text="&#xE790;" Foreground="{DynamicResource RailInk}"/>
+     <TextBlock Text="主题工坊" FontSize="14" Foreground="{DynamicResource RailInk}" Margin="9,0,0,0"/>
+    </StackPanel></Button>
+    <Button Name="MusicRoom" AutomationProperties.Name="陪伴空间" Style="{StaticResource railTab}" ToolTip="陪伴空间"><StackPanel Orientation="Horizontal">
+     <TextBlock Style="{StaticResource symbol}" Text="&#xE8BD;" Foreground="{DynamicResource RailInk}"/>
+     <TextBlock Text="陪伴空间" FontSize="14" Foreground="{DynamicResource RailInk}" Margin="9,0,0,0"/>
+    </StackPanel></Button>
+   </StackPanel>
+   </Grid>
+  </DockPanel>
+ </Border>
+ <Grid Grid.Row="1" ClipToBounds="True" Name="Stage" Background="Transparent">
+  <Grid Name="Scenery" IsHitTestVisible="False" ClipToBounds="True">
+   <Rectangle Name="Sky" RenderOptions.BitmapScalingMode="HighQuality"/>
+   <Border Name="FrostMask"><Rectangle Name="Frost"/></Border>
+   <Rectangle Name="Shade"/>
+   <Grid Name="DepthField" ClipToBounds="True" IsHitTestVisible="False">
+    <Grid Name="AtlasDrift"><Rectangle Name="DepthAtlas"/></Grid>
+    <Rectangle Name="Terrain" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Canvas Name="RelayStage" IsHitTestVisible="False" ClipToBounds="True" Visibility="Collapsed"/>
+    <Rectangle Name="DepthLight"/>
+    <Rectangle Name="DepthLens"/>
+   </Grid>
+   <Grid Name="DepthParticles"><Canvas Name="Sparks"/></Grid>
+  </Grid>
+  <DockPanel>
+  <Grid DockPanel.Dock="Right" Name="Gallery" ClipToBounds="True">
+   <Grid Name="Cover" Visibility="Collapsed">
+    <Grid Name="FieldReadout" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="31,25,0,0" Visibility="Collapsed">
+     <StackPanel Orientation="Horizontal" Height="27">
+      <Border Background="#FAFFFA00" Width="40"><TextBlock Name="UnitIndex" TextAlignment="Center" FontFamily="{DynamicResource DisplayFace}" Foreground="#131313" FontSize="15"/></Border>
+      <Border Background="#EA141414" Padding="11,0,13,0"><TextBlock Name="UnitType" Text="OPERATOR" FontFamily="{DynamicResource WideFace}" FontSize="11" Foreground="#FAFAFA"/></Border>
+      <Path Name="ReadoutTags" Fill="#FFFA00" Data="M0,0 H6 L0,27 H-6 Z M10,0 H13 L7,27 H4 Z" Width="14" Height="27" Margin="8,0,0,0"/>
+     </StackPanel>
+    </Grid>
+    <Canvas IsHitTestVisible="False" ClipToBounds="True">
+     <Grid Name="CoverIndexPass" Opacity="0" Width="42" Height="160" Canvas.Top="68">
+      <Border Background="#FFFA00" HorizontalAlignment="Left" Width="4"/>
+      <Border Background="#CD191919" HorizontalAlignment="Left" Margin="5,0,0,0" Width="1"/>
+      <Path Data="M7 0 H35 M7 8 H18 M7 16 H18 M7 24 H18 M7 32 H35 M7 40 H18 M7 48 H18 M7 56 H18 M7 64 H35 M7 72 H18 M7 80 H18 M7 88 H18 M7 96 H35 M7 104 H18 M7 112 H18 M7 120 H18 M7 128 H35 M7 136 H18 M7 144 H18 M7 152 H18 M7 159 H35" Stroke="#FFFA00" StrokeThickness="1.4"/>
+     </Grid>
+    </Canvas>
+    <Grid Name="DepthGauges" IsHitTestVisible="False">
+     <Grid Name="ScanHead" IsHitTestVisible="False" VerticalAlignment="Top" Height="10" HorizontalAlignment="Left" Margin="14,105,0,0" Opacity="0.8">
+      <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+      <Border Height="2" Width="38" Background="{DynamicResource Ink}"/><Border Width="6" Height="6" HorizontalAlignment="Left" Background="#FFFA00" BorderBrush="#202020" BorderThickness="1"/>
+     </Grid>
+     <Grid Name="BearingDial" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Width="46" Height="46" Margin="0,30,25,0" Opacity="0.65">
+      <Ellipse Stroke="{DynamicResource Ink}" StrokeThickness="0.7" Width="26" Height="26"/>
+      <Path Name="Bearing" Width="46" Height="46" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" Data="M23 1 V9 M23 37 V45 M1 23 H9 M37 23 H45 M12 6 A20 20 0 0 1 19 3 M27 43 A20 20 0 0 0 35 39">
+       <Path.RenderTransform><RotateTransform CenterX="23" CenterY="23"/></Path.RenderTransform>
+      </Path>
+     </Grid>
+    </Grid>
+    <Rectangle Height="188" Name="CoverShade" VerticalAlignment="Bottom" IsHitTestVisible="False"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00131313" Offset="0"/><GradientStop Color="#84101010" Offset="0.4"/><GradientStop Color="#E0101010" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <StackPanel Name="CoverInfo" VerticalAlignment="Bottom" Margin="32,0,32,37">
+     <StackPanel Orientation="Horizontal"><Border Width="34" Height="3" Background="{DynamicResource Signal}"/><TextBlock Name="CoverLabel" FontSize="12" Foreground="White" FontFamily="{DynamicResource DisplayFace}" Margin="12,0,0,0"/></StackPanel>
+     <StackPanel Orientation="Horizontal" Margin="-2,7,0,6"><TextBlock Name="CoverTitle" Foreground="White" FontSize="34" FontWeight="Bold"/>
+      <Button Name="EditCover" AutomationProperties.Name="主题工坊" Tag="pill" Content="&#xE790;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" Background="#88000000" BorderBrush="#BBFFFFFF" Margin="16,4,0,0" Height="34" Width="34" Padding="0" ToolTip="在主题工坊更换外观"/>
+     </StackPanel>
+     <TextBlock Name="CoverDetail" FontSize="13" FontWeight="SemiBold" Foreground="#EEEEEE"/>
+    </StackPanel>
+    <UniformGrid Name="CoverTicks" Rows="1" Height="3" VerticalAlignment="Bottom" Margin="32,0,32,18" IsHitTestVisible="False"/>
+    <Border Name="Curtain" Panel.ZIndex="1" Background="#FFFA00" IsHitTestVisible="False" RenderTransformOrigin="1,0">
+     <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
+     <Grid>
+      <Border Height="8" VerticalAlignment="Top" Background="{StaticResource Etch}"/>
+      <Border Height="8" VerticalAlignment="Bottom" Background="{StaticResource Etch}"/>
+      <StackPanel Name="BootBadge" VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0">
+       <Viewbox Width="78" Height="66"><Canvas Width="34" Height="28"><Path Fill="#141414" Data="M3,4 H22 V0 L34,7 L22,14 V10 H0 Z"/><Path Fill="#141414" Data="M31,24 H12 V28 L0,21 L12,14 V18 H34 Z"/></Canvas></Viewbox>
+       <TextBlock Text="SWITCHPACK" Foreground="#151515" FontFamily="{DynamicResource DisplayFace}" FontSize="25" Margin="0,16,0,0"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Button Name="RelayToggle" Tag="pill" HorizontalAlignment="Right" VerticalAlignment="Top" Height="31" Width="117" Margin="0,23,86,0" Background="#EA171B20" Foreground="#FFFFFA00" BorderBrush="#E8FFFFFF" FontSize="13" FontWeight="SemiBold" Padding="0" Content="切换静图   F6" Visibility="Collapsed" AutomationProperties.AcceleratorKey="F6"/>
+    <StackPanel Name="CoverChooser" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="30,0,30,56">
+     <Button Name="PreviousCover" Style="{StaticResource caption}" FontSize="14" Content="&#xE76B;" Tag="pill" Width="36" Height="36" Padding="0" Background="#AD191919" BorderBrush="#BDFFFFFF" BorderThickness="1" ToolTip="预览上一套内置主题，不自动保存" AutomationProperties.Name="上一套主题"/>
+     <Button Name="NextCover" Style="{StaticResource caption}" FontSize="14" Content="&#xE76C;" Tag="pill" Width="36" Height="36" Padding="0" Background="#AD191919" BorderBrush="#BDFFFFFF" BorderThickness="1" Margin="7,0,0,0" ToolTip="预览下一套内置主题，不自动保存" AutomationProperties.Name="下一套主题"/>
+    </StackPanel>
+   </Grid>
+   <Border Name="GalleryBuddy" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" Margin="7,0,13,14" MaxWidth="310" Background="#E91D1D1D" BorderBrush="#55FFFFFF" BorderThickness="1" CornerRadius="3" Padding="12,10">
+    <DockPanel><Ellipse Name="GalleryPortrait" Width="42" Height="42" Margin="0,0,11,0" VerticalAlignment="Center"/><StackPanel><TextBlock Name="GalleryName" FontSize="12" FontWeight="SemiBold" Foreground="#FFFA00" TextTrimming="CharacterEllipsis"/><TextBlock Name="GalleryLine" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="18" MaxHeight="54" Foreground="White" FontSize="12" Margin="0,3,0,0"/></StackPanel></DockPanel>
+   </Border>
+   <Border Name="ArtCaption" IsHitTestVisible="False" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#DC191919" CornerRadius="3" Padding="15,6" Margin="0,0,0,16">
+    <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Name="ArtDot" Margin="0,0,8,0"/><TextBlock Name="ArtTitle" Width="111" TextAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="White"/></StackPanel>
+   </Border>
+  </Grid>
+  <Grid Name="Workspace" ClipToBounds="True">
+  <ScrollViewer Name="CompanionViewport" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Grid Margin="22,17,18,17" MaxWidth="1130" VerticalAlignment="Center">
+    <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="510"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="292"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <DockPanel Grid.ColumnSpan="3" Margin="2,0,0,14">
+     <Button DockPanel.Dock="Right" Name="SoundHelp" Style="{StaticResource clear}" Foreground="{DynamicResource Ink}" Content="使用说明  ›"/>
+     <Border Width="42" Height="23" Background="{DynamicResource Ink}" Margin="0,0,13,0"><TextBlock Text="↘" TextAlignment="Right" Padding="0,0,5,0" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Canvas}"/></Border>
+     <TextBlock Text="陪伴空间" FontSize="26" FontWeight="Bold"/>
+     <TextBlock Text="//  COMPANION" Style="{StaticResource chapter}" Margin="14,6,0,0"/>
+     <TextBlock Text="不联网，也不需要账号" Style="{StaticResource muted}" Margin="14,4,0,0"/>
+    </DockPanel>
+    <Border Name="BuddyPanel" Grid.Row="1" Style="{StaticResource panel}" Padding="17,13,17,14">
+     <StackPanel>
+      <ToggleButton Name="BuddyOn" Style="{StaticResource switch}" Content="角色助手" ToolTip="在工作台和工具页显示本地助手"/>
+      <Border Margin="0,9,0,10" CornerRadius="3" Background="{DynamicResource Inner}" Padding="12,12,12,10">
+       <StackPanel>
+        <DockPanel><Ellipse Name="BuddyPortrait" Width="55" Height="55" StrokeThickness="1.5" Stroke="{DynamicResource Blue}" Margin="0,0,12,0"/>
+         <StackPanel VerticalAlignment="Center"><TextBlock Name="BuddyTitle" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="BuddySource" Style="{StaticResource muted}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/></StackPanel>
+        </DockPanel>
+        <TextBlock Name="BuddyLine" Height="60" LineHeight="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="13" Margin="0,10,0,0"/>
+        <DockPanel Margin="0,3,0,0"><Button Name="AnotherLine" DockPanel.Dock="Right" Style="{StaticResource clear}" Height="28" Foreground="{DynamicResource Blue}" Content="换一句  ›"/><TextBlock Name="BuddyContext" Style="{StaticResource muted}" FontSize="12"/></DockPanel>
+       </StackPanel>
+      </Border>
+      <DockPanel Height="40"><Button Name="AvatarPicker" DockPanel.Dock="Right" Height="32" Width="37" Padding="0" FontFamily="Segoe MDL2 Assets" Content="&#xEB9F;" ToolTip="使用自己的 PNG / JPG 头像" Margin="6,0,0,0"/><TextBlock Width="49" Text="头像" FontSize="13"/><ComboBox Name="AvatarChoice" Style="{StaticResource toolFilter}" Height="32" AutomationProperties.Name="头像"/></DockPanel>
+      <DockPanel Height="42"><TextBlock Width="49" Text="昵称" FontSize="13"/><TextBox Name="BuddyName" AutomationProperties.Name="助手昵称" Height="32" MaxLength="12" Padding="10,0" VerticalContentAlignment="Center" Background="{DynamicResource Soft}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" CaretBrush="{DynamicResource Ink}"/></DockPanel>
+      <DockPanel Height="42"><TextBlock Width="49" Text="频率" FontSize="13"/><ComboBox Name="BuddyFrequency" Style="{StaticResource toolFilter}" Height="32" AutomationProperties.Name="对白频率"/></DockPanel>
+      <DockPanel Height="42"><TextBlock Width="49" Text="语气" FontSize="13"/><ComboBox Name="BuddyTone" Style="{StaticResource toolFilter}" Height="32" AutomationProperties.Name="对白语气"/></DockPanel>
+      <Button Name="Dialogues" Content="编辑专属对白" Foreground="{DynamicResource Blue}" Height="36" Margin="0,9,0,8"/>
+      <ToggleButton Name="SoundAlerts" Style="{StaticResource switch}" Content="任务提示音" ToolTip="重点任务的成功或失败提示使用系统音效，默认关闭"/>
+     </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="2">
+     <Grid.RowDefinitions><RowDefinition Height="298"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <Border Name="PlayerCard" Style="{StaticResource panel}" Padding="17,12,17,12">
+      <StackPanel>
+       <DockPanel Height="34"><Button Name="AddMusic" Height="32" Padding="11,0" Background="{DynamicResource Ink}" Foreground="{DynamicResource Card}" BorderThickness="0" DockPanel.Dock="Right" FontSize="13" Content="＋  添加音乐"/>
+        <TextBlock Text="本地音乐" FontSize="16" FontWeight="SemiBold"/><TextBlock Name="TrackType" FontSize="12" Foreground="{DynamicResource Sub}" Margin="10,3,0,0"/>
+       </DockPanel>
+       <Border CornerRadius="3" Height="108" Margin="0,10,0,5" Padding="15,11">
+        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.7"><GradientStop Color="#181818" Offset="0"/><GradientStop Color="#303030" Offset="0.7"/><GradientStop Color="#1C1C1C" Offset="1"/></LinearGradientBrush></Border.Background>
+        <Grid ClipToBounds="True">
+         <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition Height="21"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+         <DockPanel><TextBlock Name="PlaybackState" DockPanel.Dock="Right" Foreground="#D9D9D9" FontSize="12" Margin="9,0,0,0"/><TextBlock Name="TrackTitle" Foreground="White" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></DockPanel>
+         <TextBlock Name="SpectrumHint" Grid.Row="1" Foreground="#D6D6D6" FontSize="12" TextTrimming="CharacterEllipsis"/>
+         <UniformGrid Grid.Row="2" Name="SpectrumBars" Rows="1" Margin="0,5,0,1"/>
+        </Grid>
+       </Border>
+       <DockPanel Height="24"><TextBlock Name="TotalTime" DockPanel.Dock="Right" Width="58" TextAlignment="Right" FontSize="12" FontFamily="Segoe UI" Foreground="{DynamicResource Sub}"/><TextBlock Name="Elapsed" Width="58" FontSize="12" FontFamily="Segoe UI" Foreground="{DynamicResource Sub}"/><Slider Name="Seek" LargeChange="15" IsSnapToTickEnabled="False" Minimum="0" Maximum="1" SmallChange="5" AutomationProperties.Name="播放进度"/></DockPanel>
+       <Grid Height="44" Margin="0,3,0,1">
+        <ComboBox Name="PlayMode" Style="{StaticResource toolFilter}" Width="98" Height="30" HorizontalAlignment="Left" FontSize="13" AutomationProperties.Name="播放顺序"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+         <Button Name="PrevTrack" Style="{StaticResource caption}" FontSize="16" Foreground="{DynamicResource Ink}" Content="&#xE892;" ToolTip="上一首"/>
+         <Button Name="PlayTrack" Tag="pill" Height="40" Width="40" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource SignalInk}" Background="{DynamicResource Primary}" FontSize="17" BorderThickness="0" Padding="0" Content="&#xE768;" ToolTip="播放"/>
+         <Button Name="NextTrack" Style="{StaticResource caption}" FontSize="16" Foreground="{DynamicResource Ink}" Content="&#xE893;" ToolTip="下一首"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="MuteTrack" Style="{StaticResource caption}" FontSize="15" Width="28" Padding="0" Foreground="{DynamicResource Sub}" Content="&#xE767;" ToolTip="静音 / 恢复"/><Slider Name="Volume" Width="76" Minimum="0" Maximum="100" AutomationProperties.Name="音乐音量"/></StackPanel>
+       </Grid>
+       <UniformGrid Columns="2"><ToggleButton Name="SpectrumOn" Style="{StaticResource switch}" Content="实时频谱" Margin="0,0,13,0"/><ToggleButton Name="PauseHidden" Style="{StaticResource switch}" Content="最小化暂停" Margin="13,0,0,0"/></UniformGrid>
+      </StackPanel>
+     </Border>
+     <Border Grid.Row="2" Style="{StaticResource panel}" Padding="16,11,16,12">
+      <DockPanel>
+       <DockPanel DockPanel.Dock="Top" Height="32" Margin="0,0,0,7"><Button Name="ClearMusic" DockPanel.Dock="Right" Style="{StaticResource clear}" Content="清空列表"/><TextBlock Name="QueueCount" FontSize="15" FontWeight="SemiBold"/></DockPanel>
+       <TextBlock DockPanel.Dock="Bottom" FontSize="12" Foreground="{DynamicResource Sub}" Name="QueueHint" Margin="1,8,1,0" TextTrimming="CharacterEllipsis"/>
+       <Border CornerRadius="3" Background="{DynamicResource Inner}" Padding="5">
+        <Grid><ScrollViewer Name="QueueScroller" CanContentScroll="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="TrackRows"/></ScrollViewer>
+         <StackPanel Name="QueueEmpty" VerticalAlignment="Center"><TextBlock Text="&#xE8D6;" FontSize="26" HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Blue}"/><TextBlock Text="拖入本地 MP3 或 WAV 文件" HorizontalAlignment="Center" Style="{StaticResource muted}" Margin="0,10,0,0"/></StackPanel>
+        </Grid>
+       </Border>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Grid>
+  </ScrollViewer>
+  <ScrollViewer Name="ThemeViewport" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Grid Margin="22,17,18,17" MaxWidth="1250" VerticalAlignment="Center">
+    <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
+    <DockPanel Grid.ColumnSpan="3" Margin="2,0,0,14">
+     <Button DockPanel.Dock="Right" Name="ThemeInfo" Content="素材与署名  ›" Style="{StaticResource clear}" Foreground="{DynamicResource Ink}"/>
+     <Button DockPanel.Dock="Right" Name="ViewWall" Content="壁纸预览" ToolTip="预览构图或查看高清原图" Style="{StaticResource clear}" Foreground="{DynamicResource Ink}"/>
+     <Border Width="42" Height="23" Background="{DynamicResource Ink}" Margin="0,0,13,0"><TextBlock Text="↘" TextAlignment="Right" Padding="0,0,5,0" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Canvas}"/></Border>
+     <TextBlock Text="主题工坊" FontSize="26" FontWeight="Bold"/>
+     <TextBlock Text="//  APPEARANCE" Style="{StaticResource chapter}" Margin="14,6,0,0"/>
+     <TextBlock Name="CollectionHint" Margin="16,5,0,0" Style="{StaticResource muted}" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <Border Name="StudioMain" Grid.Row="1" Style="{StaticResource panel}" Padding="15,14,15,15">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border Background="{DynamicResource Inner}" CornerRadius="3" Margin="1,0,1,4" Padding="3">
+       <Grid><Border Name="StudioMark" Width="0" VerticalAlignment="Bottom" Height="3" IsHitTestVisible="False" HorizontalAlignment="Left" Background="{DynamicResource Ink}"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
+       <UniformGrid Name="StudioTabs" Rows="1">
+        <Button Name="BrowseTab" Content="精选壁纸" Style="{StaticResource clear}"/>
+        <Button Name="FrameTab" Content="构图调色" Style="{StaticResource clear}"/>
+        <Button Name="LooksTab" Content="我的主题" Style="{StaticResource clear}"/>
+        <Button Name="EffectsTab" Content="特效设置" Style="{StaticResource clear}"/>
+       </UniformGrid></Grid>
+      </Border>
+      <Grid Name="BrowsePanel" Grid.Row="1">
+       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="52"/><RowDefinition Height="26"/></Grid.RowDefinitions>
+       <DockPanel>
+        <DockPanel Name="DeckBar" DockPanel.Dock="Top" LastChildFill="True" Height="36" Margin="4,4,4,0" Visibility="Collapsed">
+         <Border DockPanel.Dock="Right" Height="34" CornerRadius="17" Background="{DynamicResource Inner}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="2,0">
+          <StackPanel Orientation="Horizontal">
+          <Button Name="PrevDeck" Style="{StaticResource clear}" Tag="pill" Height="28" Width="28" Background="{DynamicResource Card}" BorderThickness="1" FontFamily="Segoe MDL2 Assets" Padding="0" Content="&#xE76B;" ToolTip="上一页主题" AutomationProperties.Name="上一页主题"/>
+          <Grid Margin="5,0"><Border Height="16" Background="{StaticResource Etch}" Opacity="0.19"/>
+           <TextBlock Name="DeckNumber" FontFamily="{DynamicResource WideFace}" FontSize="13" Margin="5,0"/>
+          </Grid>
+          <Button Name="NextDeck" Style="{StaticResource clear}" Tag="pill" Height="28" Width="28" Background="{DynamicResource Card}" BorderThickness="1" FontFamily="Segoe MDL2 Assets" Padding="0" Content="&#xE76C;" ToolTip="下一页主题" AutomationProperties.Name="下一页主题"/>
+          </StackPanel>
+         </Border>
+         <StackPanel Orientation="Horizontal"><Border Width="3" Height="13" Background="{DynamicResource Ink}" Margin="0,0,9,0"/><TextBlock Name="DeckTitle" FontWeight="SemiBold" FontSize="14"/>
+          <TextBlock Name="DeckRange" Style="{StaticResource chapter}" Margin="11,2,0,0"/></StackPanel>
+        </DockPanel>
+        <UniformGrid Name="Posters" Rows="2" Columns="3" Margin="-3,3,-3,0"/>
+       </DockPanel>
+       <Grid Grid.Row="1" Margin="4,10,4,2"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Button Name="Classic" Content="经典纯色" ToolTip="关闭壁纸与玻璃，保留深浅色和强调色"/>
+        <Button Grid.Column="2" Name="ImportWall" Foreground="{DynamicResource Blue}" Content="＋  导入壁纸" ToolTip="从电脑本地硬盘选择 PNG 或 JPEG，自动提取配色"/>
+       </Grid>
+       <TextBlock Grid.Row="2" Margin="4,5,4,0" Text="拖入 PNG / JPG 自动取色，也支持 .sptheme 主题文件。" FontSize="12" Foreground="{DynamicResource Sub}"/>
+      </Grid>
+      <Grid Name="FramePanel" Visibility="Collapsed" Grid.Row="1" Margin="4,7,4,0">
+       <Grid.RowDefinitions><RowDefinition Height="35"/><RowDefinition Height="*" MinHeight="136"/><RowDefinition Height="26"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <DockPanel Margin="0,0,0,4">
+        <Button Name="ClearFrame" DockPanel.Dock="Right" Style="{StaticResource clear}" Foreground="{DynamicResource Blue}" Content="重置构图"/>
+        <Ellipse Name="SampleColor" Width="14" Height="14" Margin="0,0,8,0"/>
+        <TextBlock Name="SampleLabel" FontSize="13" FontWeight="SemiBold"/>
+       </DockPanel>
+       <Border Grid.Row="1" Background="{DynamicResource Inner}" Padding="5" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource Line}">
+        <Viewbox Stretch="Uniform"><Rectangle Name="EditorSurface" RenderOptions.BitmapScalingMode="HighQuality" Width="360" Height="180" Cursor="SizeAll"/></Viewbox>
+       </Border>
+       <TextBlock Grid.Row="2" Name="FrameHint" Foreground="{DynamicResource Sub}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+       <StackPanel Grid.Row="3" Name="FrameOptions">
+        <StackPanel Name="ZoomControl"/>
+        <UniformGrid Columns="2"><StackPanel Name="HorizontalControl" Margin="0,0,10,0"/><StackPanel Name="VerticalControl" Margin="10,0,0,0"/></UniformGrid>
+        <UniformGrid Columns="2"><StackPanel Name="LightControl" Margin="0,0,10,0"/><StackPanel Name="ColorControl" Margin="10,0,0,0"/></UniformGrid>
+       </StackPanel>
+      </Grid>
+      <Grid Name="LooksPanel" Grid.Row="1" Visibility="Collapsed" Margin="4,9,4,0">
+       <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*" MinHeight="128"/><RowDefinition Height="54"/><RowDefinition Height="51"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+       <DockPanel Margin="0,0,0,8">
+        <Button Name="AddLook" Height="32" DockPanel.Dock="Right" Content="＋  收藏当前" Background="{DynamicResource Ink}" Foreground="{DynamicResource Card}" BorderThickness="0" FontSize="13"/>
+        <TextBlock Name="LookCount" FontSize="15" FontWeight="SemiBold"/>
+       </DockPanel>
+       <Border Grid.Row="1" Height="204" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="3" Background="{DynamicResource Inner}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="7">
+         <StackPanel Name="LookRows"/>
+        </ScrollViewer>
+       </Border>
+       <UniformGrid Grid.Row="2" Rows="1"><Button Name="ReadLook" Content="导入主题包" Margin="0,0,5,0"/><Button Name="WriteLook" Content="导出当前主题" Margin="5,0,0,0"/></UniformGrid>
+       <DockPanel Grid.Row="3" Margin="0,6,0,3">
+        <ComboBox Name="StartupLook" DockPanel.Dock="Right" Width="195" Style="{StaticResource toolFilter}" Height="34" AutomationProperties.Name="下次启动"/>
+        <TextBlock Text="下次启动" FontWeight="SemiBold"/>
+       </DockPanel>
+       <TextBlock Grid.Row="4" FontSize="12" Foreground="{DynamicResource Sub}" Text="收藏只存入主题库。点击「保存主题」记住外观和启动方式。"/>
+      </Grid>
+      <Grid Name="EffectsPanel" Grid.Row="1" Visibility="Collapsed" Margin="4,10,4,0">
+       <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="96"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Border Background="#191919" CornerRadius="3" Padding="6">
+        <Grid ClipToBounds="True" IsHitTestVisible="False">
+         <Rectangle RadiusX="8" RadiusY="8"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.8"><GradientStop Color="#191919" Offset="0"/><GradientStop Color="#424242" Offset="0.45"/><GradientStop Color="#181818" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+         <Ellipse Margin="-30,26,-30,-95" Stroke="#48F7F7F7" StrokeThickness="1"/>
+         <Ellipse Margin="-90,40,-76,-90" Stroke="#33F7F7F7" StrokeThickness="1"/>
+         <Ellipse Margin="-76,-75,-20,47" Stroke="#4AFFFA00" StrokeThickness="1"/>
+         <Canvas Name="SampleSparks"/>
+         <TextBlock Name="SampleEffectLabel" FontSize="16" FontWeight="SemiBold" Foreground="#F4F8FF" HorizontalAlignment="Center"/>
+        </Grid>
+       </Border>
+       <StackPanel Grid.Row="1">
+        <StackPanel Name="EffectControls">
+         <TextBlock Text="粒子颜色" FontSize="13" Margin="0,13,0,6"/>
+         <UniformGrid Name="ParticleColors" Height="35" Rows="1"/>
+         <StackPanel Name="DensityControl"/>
+        </StackPanel>
+        <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <ToggleButton Name="DepthSwitch" IsChecked="True" Style="{StaticResource switch}" Content="鼠标景深   /   F7" ToolTip="本次运行中开关分层视差，不改变壁纸构图。轻量模式下暂停。"/>
+         <ToggleButton Grid.Column="2" Name="Eco" Style="{StaticResource switch}" Content="轻量模式"/>
+        </Grid>
+        <TextBlock Text="F7 本次开关景深，F8 查看帧间隔。失焦或执行任务时暂停。" FontSize="12" Foreground="{DynamicResource Sub}" Margin="0,0,0,7"/>
+        <TextBlock Text="轻量模式暂停景深，减少转场、粒子及模糊。T0 / T1 自动轻量。" FontSize="12" Foreground="{DynamicResource Sub}"/>
+       </StackPanel>
+      </Grid>
+     </Grid>
+    </Border>
+    <Border Name="StudioDetails" Grid.Row="1" Grid.Column="2" Style="{StaticResource panel}" Padding="18,14,18,15">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,6"><Button Name="LightMode" DockPanel.Dock="Right" Style="{StaticResource clear}" Foreground="{DynamicResource Blue}" Background="{DynamicResource Inner}" Height="28"/><TextBlock Text="外观   /   调校" FontSize="16" FontWeight="SemiBold"/></DockPanel>
+      <UniformGrid Name="Swatches" Rows="1" Height="34" Margin="-5,3,-5,6"/>
+      <StackPanel Name="GlassControls">
+       <DockPanel Height="34"><ComboBox Name="WallLayout" DockPanel.Dock="Right" Width="108" Height="30" Style="{StaticResource toolFilter}" AutomationProperties.Name="壁纸布局"/><TextBlock Name="LayoutLabel" Text="壁纸布局" FontSize="13"/></DockPanel>
+       <StackPanel Name="Sliders"/>
+      </StackPanel>
+      <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,10"/>
+      <ToggleButton Name="Motion" Style="{StaticResource switch}" Content="界面动效" ToolTip="扫幕、分层入场、控件变形与背景动态，遵循系统动画设置"/>
+      <DockPanel Height="34" Margin="0,4,0,0"><ComboBox DockPanel.Dock="Right" Name="ParticleKind" Style="{StaticResource toolFilter}" Width="108" Height="30" AutomationProperties.Name="背景粒子"/><TextBlock Text="背景粒子" FontSize="13"/></DockPanel>
+      <StackPanel Name="Tempo"/>
+      <TextBlock Name="MotionHint" ToolTip="F8 显示界面回调频率和 P95 帧间隔。硬件可用不代表所有内容均通过 GPU 渲染。" Margin="0,9,0,0" FontSize="12" Foreground="{DynamicResource Sub}"/>
+     </StackPanel>
+    </Border>
+   </Grid>
+  </ScrollViewer>
+  <ScrollViewer Name="ToolViewport" Margin="22,14,22,16" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <ContentControl Name="ToolsBody" MinHeight="502" Height="{Binding ActualHeight, ElementName=ToolViewport}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+  </ScrollViewer>
+ <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <DockPanel Margin="24,12,24,14">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+   <Button DockPanel.Dock="Right" Name="Backup" Content="备份到电脑" Height="34" Margin="10,0,0,0"/>
+   <Button DockPanel.Dock="Right" Name="Compare" Content="副本对比" Height="34" ToolTip="与电脑已有的 SD 文件副本进行只读比较"/>
+   <Border Width="42" Height="23" Background="{DynamicResource Ink}" Margin="0,0,13,0"><TextBlock Text="↘" TextAlignment="Right" Padding="0,0,5,0" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Canvas}"/></Border><TextBlock Text="换包工作台" FontWeight="Bold" FontSize="24"/><TextBlock Margin="15,5,0,0" Foreground="{DynamicResource Sub}" Text="//  DEPLOYMENT" Style="{StaticResource chapter}"/>
+  </DockPanel>
+  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*" MinHeight="309"/><RowDefinition Height="14"/><RowDefinition Height="118"/></Grid.RowDefinitions>
+   <Border Name="DrivePanel" Background="{DynamicResource Rail}" BorderThickness="4,0,0,0" BorderBrush="{DynamicResource Signal}" Padding="16,12,20,0"><StackPanel>
+    <Grid Height="55"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="178"/><ColumnDefinition Width="210"/></Grid.ColumnDefinitions>
+     <Border Background="#393939" Height="48" Width="48" CornerRadius="3" HorizontalAlignment="Left"><Viewbox Width="22" Height="28"><Path Data="M2,2 H15 L24,11 V28 Q24,30 22,30 H2 Q0,30 0,28 V4 Q0,2 2,2 Z M5,5 V12 M9,5 V12 M13,5 V12 M6,23 H18" Stroke="{DynamicResource RailInk}" StrokeLineJoin="Round" StrokeThickness="2"/></Viewbox></Border>
+     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0"><DockPanel HorizontalAlignment="Left"><Border DockPanel.Dock="Right" Name="BadgeBox" CornerRadius="12" Margin="11,0,0,0" Height="23" Padding="9,0"><TextBlock Name="Badge" Text="只读检测" FontSize="12"/></Border><TextBlock Name="Device" Foreground="White" Text="目标 SD 卡" Style="{StaticResource title}" TextTrimming="CharacterEllipsis"/></DockPanel><TextBlock Name="DiskInfo" Foreground="#D7D7D7" Style="{StaticResource muted}" Text="请选择有盘符的 SD 卡" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"><TextBlock Name="Capacity" Foreground="#D7D7D7" Style="{StaticResource muted}" Text="等待设备"/><Border Height="5" Background="#4C4C4C" Margin="0,10,0,0" Name="Track"><Border Name="Fill" Width="0" HorizontalAlignment="Left"/></Border></StackPanel>
+     <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="Cards" BorderBrush="#616161" Background="#2E2E2E" Foreground="White" Content="设备详情  ›" ToolTip="切换目标卡或查看目录统计"/><Button Name="Refresh" BorderBrush="#616161" Background="#2E2E2E" Margin="10,0,0,0" ToolTip="重新检测（F5）"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource symbol}" Foreground="White" Text="&#xE72C;" FontSize="14"/><TextBlock Text="刷新" Foreground="White" Margin="7,0,0,0"/></StackPanel></Button></StackPanel>
+    </Grid>
+    <Border Name="AlertBox" Background="{DynamicResource Soft}" Margin="-20,10,-20,0" Padding="20,9"><DockPanel><Button DockPanel.Dock="Right" Name="DriveWarning" Height="30" Foreground="{DynamicResource Ink}" FontSize="13" Margin="8,0,0,0" Visibility="Collapsed"/><TextBlock Name="AlertIcon" Style="{StaticResource symbol}" Text="&#xE946;" Margin="0,0,9,0"/><TextBlock Name="Alert" FontSize="13" Text="不改动 SD 卡，先核对版本和文件。" TextWrapping="Wrap"/></DockPanel></Border>
    </StackPanel></Border>
    <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="10*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="11*"/></Grid.ColumnDefinitions>
-    <Border Style="{StaticResource panel}" Padding="20,15,20,18"><Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*" MinHeight="116"/><RowDefinition Height="54"/><RowDefinition Height="27"/></Grid.RowDefinitions>
-     <StackPanel Orientation="Horizontal"><TextBlock Text="01" Foreground="{DynamicResource Blue}" FontFamily="Segoe UI" FontWeight="Bold" Margin="0,0,10,0"/><TextBlock Text="选择整合包" Style="{StaticResource title}"/></StackPanel>
+    <Border Name="PackagePanel" Style="{StaticResource panel}" Padding="20,15,20,18"><Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*" MinHeight="116"/><RowDefinition Height="54"/><RowDefinition Height="27"/></Grid.RowDefinitions>
+     <StackPanel Orientation="Horizontal"><TextBlock Text="01" Style="{StaticResource stepNo}"/><TextBlock Text="选择整合包" Style="{StaticResource title}"/></StackPanel>
      <Button Name="Library" Style="{StaticResource clear}" HorizontalAlignment="Right" Content="本地包库  ›" Foreground="{DynamicResource Blue}"/>
      <Button Name="DropZone" Grid.Row="1" Padding="6" Height="Auto" Margin="0,10,0,6" HorizontalContentAlignment="Stretch" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Inner}">
       <StackPanel VerticalAlignment="Center" Margin="8,4"><Viewbox Width="37" Height="38"><Canvas Width="42" Height="42"><Path Data="M2,11 L21,2 L40,11 L21,21 Z M2,11 L2,31 L21,40 L40,31 L40,11 M21,21 L21,40 M11,7 L30,16 L30,23" Stroke="{DynamicResource Blue}" StrokeThickness="2.4" StrokeLineJoin="Round"/></Canvas></Viewbox><TextBlock Name="PackName" Text="拖放压缩包或文件夹" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="16" FontWeight="SemiBold" Margin="0,9,0,3"/><TextBlock Name="PackInfo" Style="{StaticResource muted}" Text="支持 ZIP、7Z 和解压目录" TextAlignment="Center" TextTrimming="CharacterEllipsis"/></StackPanel>
      </Button>
-     <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="11"/><ColumnDefinition/></Grid.ColumnDefinitions><Button Name="Open" Content="选择压缩包" Background="{DynamicResource BlueBg}" BorderBrush="{DynamicResource BlueBg}" Foreground="{DynamicResource Blue}"/><Button Grid.Column="2" Name="Folder" Content="选择文件夹"/></Grid>
+     <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="11"/><ColumnDefinition/></Grid.ColumnDefinitions><Button Name="Open" Content="选择压缩包" Background="{DynamicResource Ink}" BorderBrush="{DynamicResource Ink}" Foreground="{DynamicResource Canvas}"/><Button Grid.Column="2" Name="Folder" Content="选择文件夹"/></Grid>
      <TextBlock Name="BuildInfo" Grid.Row="3" Style="{StaticResource muted}" Text="使用你信任的整合包。程序不下载固件。" TextTrimming="CharacterEllipsis"/>
     </Grid></Border>
-    <Border Grid.Column="2" Style="{StaticResource panel}" Padding="20,15,20,18"><Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="33"/></Grid.RowDefinitions>
-     <StackPanel Orientation="Horizontal"><TextBlock Text="02" Foreground="{DynamicResource Blue}" FontFamily="Segoe UI" FontWeight="Bold" Margin="0,0,10,0"/><TextBlock Text="选择换包策略" Style="{StaticResource title}"/></StackPanel>
+    <Border Name="PolicyPanel" Grid.Column="2" Style="{StaticResource panel}" Padding="20,15,20,18"><Grid><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="*" MinHeight="67"/><RowDefinition Height="33"/></Grid.RowDefinitions>
+     <StackPanel Orientation="Horizontal"><TextBlock Text="02" Style="{StaticResource stepNo}"/><TextBlock Text="选择换包策略" Style="{StaticResource title}"/></StackPanel>
      <Button Name="Settings" Style="{StaticResource clear}" HorizontalAlignment="Right" Content="保留设置  ›" Foreground="{DynamicResource Blue}"/>
      <Button Name="Keep" Grid.Row="1" Style="{StaticResource choice}"><DockPanel><TextBlock Name="KeepDot" Style="{StaticResource symbol}" Text="&#xEA3A;" FontSize="18" Margin="0,0,14,0"/><StackPanel VerticalAlignment="Center"><TextBlock Name="KeepTitle" Text="保留优先" FontWeight="SemiBold"/><TextBlock Name="KeepDesc" Style="{StaticResource muted}" Text="更新核心，补齐缺少的应用与设置，不替换同名文件" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel></Button>
      <Button Name="Core" Grid.Row="2" Style="{StaticResource choice}"><DockPanel><TextBlock Name="CoreDot" Style="{StaticResource symbol}" Text="&#xEA3A;" FontSize="18" Margin="0,0,14,0"/><StackPanel VerticalAlignment="Center"><TextBlock Text="仅更新核心" FontWeight="SemiBold"/><TextBlock Style="{StaticResource muted}" Text="保留软件、配置、模块和原有启动菜单" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel></Button>
@@ -57,8 +528,8 @@
      <DockPanel Grid.Row="4" Margin="2,7,0,0"><Path Width="15" Height="17" Stretch="Fill" Margin="0,0,9,0" Data="M8,1 L15,4 L15,9 Q15,14 8,17 Q1,14 1,9 Z M5,9 L7,11 L11,7" Stroke="{DynamicResource Green}" StrokeLineJoin="Round" StrokeThickness="1.3"/><TextBlock FontSize="13" Text="始终保护  ·  存档、游戏、虚拟系统和启动菜单" Foreground="{DynamicResource Green}" TextTrimming="CharacterEllipsis"/></DockPanel>
     </Grid></Border>
    </Grid>
-   <Border Grid.Row="4" Style="{StaticResource panel}" Padding="20,12"><Grid><Grid.RowDefinitions><RowDefinition Height="31"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <StackPanel Orientation="Horizontal"><TextBlock Text="03" Foreground="{DynamicResource Blue}" FontFamily="Segoe UI" FontWeight="Bold" Margin="0,0,10,0"/><TextBlock Text="核对变更" Style="{StaticResource title}"/><TextBlock Name="Space" Text="" Margin="18,3,0,0" Style="{StaticResource muted}"/></StackPanel>
+   <Border Name="SummaryPanel" Grid.Row="4" Style="{StaticResource panel}" Padding="20,12"><Grid><Grid.RowDefinitions><RowDefinition Height="31"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <StackPanel Orientation="Horizontal"><TextBlock Text="03" Style="{StaticResource stepNo}"/><TextBlock Text="核对变更" Style="{StaticResource title}"/><TextBlock Name="Space" Text="" Margin="18,3,0,0" Style="{StaticResource muted}"/></StackPanel>
     <Button Name="Details" Content="查看明细  ›" Foreground="{DynamicResource Blue}" HorizontalAlignment="Right" Style="{StaticResource clear}"/>
     <UniformGrid Grid.Row="1" Columns="5" Margin="0,8,0,0">
      <StackPanel><TextBlock Name="M0" Style="{StaticResource metric}" Foreground="{DynamicResource Blue}" Text="—"/><TextBlock Name="M0Hint" Style="{StaticResource muted}" Text="新增"/></StackPanel>
@@ -68,11 +539,93 @@
      <StackPanel><TextBlock Name="M4" Style="{StaticResource metric}" Text="—"/><TextBlock Style="{StaticResource muted}" Text="暂存自启"/></StackPanel>
     </UniformGrid></Grid></Border>
   </Grid>
+ </DockPanel>
  </ScrollViewer>
- <Border Grid.Row="2" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="26,0"><Grid>
+  </Grid>
+ </DockPanel>
+ <Canvas VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True" Height="12">
+  <Grid Width="128" Height="12" Name="TransitHead" Opacity="0" RenderTransformOrigin="0.5,0.5">
+   <Path Fill="#FFFA00" Data="M0 0 H125 L116 11 H74 L68 4 H0 Z"/>
+   <Path Fill="#191919" Data="M30 0 H104 L97 9 H83 L76 3 H30 Z M110 0 H113 L105 9 H102 Z M118 0 H121 L113 9 H110 Z"/>
+  </Grid>
+ </Canvas>
+ <Border Name="ChapterLine" Background="{DynamicResource Signal}" Height="4" VerticalAlignment="Top" RenderTransformOrigin="1,0" IsHitTestVisible="False"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border>
+ </Grid>
+ <Border Grid.Row="2" Background="{DynamicResource Rail}" Padding="24,0" Height="66"><Grid>
   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-  <StackPanel VerticalAlignment="Center" Margin="0,0,15,0"><TextBlock Name="Status" Text="准备就绪" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Hint" Style="{StaticResource muted}" Text="先从电脑选择可信的整合包" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/><ProgressBar Name="Progress" Height="6" Visibility="Collapsed" Maximum="100" Margin="0,9,18,0" Foreground="{DynamicResource Blue}" Background="{DynamicResource Soft}" BorderThickness="0"/></StackPanel>
-  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"><Button Name="Cancel" Content="取消" Visibility="Collapsed" Margin="0,0,10,0" Height="42"/><Button Name="Undo" Content="恢复上次" Height="42" Margin="0,0,10,0"/><Button Name="Verify" Content="电脑演练" Height="42" Margin="0,0,10,0" Foreground="{DynamicResource Blue}"/><Button Name="Apply" Content="开始换包" MinWidth="146" Height="42" FontWeight="SemiBold" FontSize="15" BorderThickness="0" Background="#2878EC" Foreground="White" IsEnabled="False"/></StackPanel>
+  <DockPanel VerticalAlignment="Center" Margin="0,0,15,0">
+   <Border Name="Pilot" Width="5" Height="30" Background="{DynamicResource Signal}" Margin="0,0,13,0"/>
+   <TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="#DDD" Margin="0,0,14,0"/>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Name="Status" Text="准备就绪" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <TextBlock Name="Hint" FontSize="13" Foreground="#D0D0D0" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <ProgressBar Name="Progress" Height="5" Visibility="Collapsed" Maximum="100" Margin="0,8,18,0" Foreground="{DynamicResource Signal}" Background="#505050" BorderThickness="0"/>
+   </StackPanel>
+  </DockPanel>
+  <TextBlock Name="LocalLabel" Grid.Column="1" FontSize="13" Foreground="#DDD" Text="LOCAL  /  本地运行 · 无遥测"/>
+    <Border Grid.Column="1" Width="286" Name="SideBuddy" Visibility="Collapsed" CornerRadius="3" Background="#303030" Padding="10,0" Margin="0,5">
+     <DockPanel><Ellipse Name="SidePortrait" Width="30" Height="30" Margin="0,0,10,0"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Name="SideName" Foreground="White" FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+       <TextBlock Name="SideLine" Foreground="#D6D6D6" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></StackPanel>
+     </DockPanel>
+    </Border>
+  <StackPanel Name="CompanionActions" Visibility="Collapsed" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+   <Button Name="RevertBuddy" Content="撤销更改" Margin="0,0,10,0" Height="42"/>
+   <Button Name="SaveBuddy" Tag="pill" Content="保存偏好" MinWidth="132" Height="42" FontWeight="SemiBold" FontSize="15" BorderThickness="0" Background="{DynamicResource Primary}" Foreground="{DynamicResource SignalInk}"/>
+  </StackPanel>
+  <StackPanel Name="ThemeActions" Visibility="Collapsed" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+   <Button Name="ResetTheme" Style="{StaticResource railButton}" Content="恢复默认" Margin="0,0,12,0"/>
+   <Button Name="RevertTheme" Content="撤销预览" Height="42" Margin="0,0,10,0"/>
+   <Button Name="SaveTheme" Tag="pill" Content="保存主题" MinWidth="132" Height="42" FontWeight="SemiBold" FontSize="15" BorderThickness="0" Background="{DynamicResource Primary}" Foreground="{DynamicResource SignalInk}"/>
+  </StackPanel>
+  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"><Button Name="Cancel" Content="取消" Visibility="Collapsed" Margin="0,0,10,0" Height="42"/><Button Name="Undo" Content="恢复上次" Height="42" Margin="0,0,10,0"/><Button Name="Verify" Content="电脑演练" Height="42" Margin="0,0,10,0"/><Button Name="Apply" Content="开始换包" MinWidth="146" Height="42" FontWeight="SemiBold" FontSize="15" BorderThickness="0" Background="{DynamicResource Primary}" Foreground="{DynamicResource SignalInk}" IsEnabled="False"/></StackPanel>
  </Grid></Border>
+ </Grid>
+ <Border Name="FrameMeter" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,58,0,0" BorderThickness="3,0,0,0" BorderBrush="#FFFA00" Background="#F7151515" Padding="11,4"><TextBlock Name="FrameInfo" FontSize="12" Foreground="White"/></Border>
+ <Grid Name="Switcher" sh:WindowChrome.IsHitTestVisibleInChrome="True" Visibility="Collapsed" Background="#AA101010" KeyboardNavigation.TabNavigation="Cycle">
+  <Border Name="CommandPanel" Width="714" MaxHeight="470" VerticalAlignment="Center" Margin="18" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+   <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Rail}" Padding="24,0,16,0" Height="64">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Name="Dismiss" Style="{StaticResource caption}" Tag="pill" Content="&#xE8BB;" ToolTip="关闭（Esc）" AutomationProperties.Name="关闭工具切换器"/>
+      <TextBlock DockPanel.Dock="Right" Text="Esc" Foreground="{DynamicResource RailSub}" FontSize="13" Margin="16,0,5,0" FontFamily="Consolas"/>
+      <Border Background="{DynamicResource Signal}" Width="4" Height="23" Margin="0,0,12,0"/>
+      <TextBlock Text="切换工具" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource RailInk}"/>
+      <TextBlock Text="//   QUICK ACCESS" Style="{StaticResource chapter}" Margin="14,4,16,0" Foreground="{DynamicResource RailSub}"/>
+      <Border Name="QuickHatch" Background="{DynamicResource Etch}" Height="11" RenderTransformOrigin="1,0.5"/>
+     </DockPanel>
+    </Border>
+    <DockPanel DockPanel.Dock="Top" Margin="24,18,24,0">
+     <Button Name="ResetSwitch" DockPanel.Dock="Right" Content="清空" Margin="9,0,0,0" Height="42" AutomationProperties.Name="清空工具搜索"/>
+     <Grid>
+      <TextBox Name="SwitchQuery" CaretBrush="{DynamicResource Ink}" FontSize="15" MaxLength="48" Height="42" VerticalContentAlignment="Center" Background="{DynamicResource Card}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Padding="39,0,12,0" AutomationProperties.Name="输入工具名称，回车打开首项"/>
+      <TextBlock Text="&#xE721;" Style="{StaticResource symbol}" Foreground="{DynamicResource Sub}" Margin="14,0,0,0" IsHitTestVisible="False"/>
+      <TextBlock Name="SwitchHint" Margin="42,0,10,0" IsHitTestVisible="False" Text="搜索工具或英文分节名，例如：排障、SHA-256" Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis"/>
+     </Grid>
+    </DockPanel>
+    <Border DockPanel.Dock="Bottom" Margin="24,7,24,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="0,12,0,15">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" Name="SwitchCount" FontFamily="{DynamicResource WideFace}" FontSize="15" Foreground="{DynamicResource Ink}" AutomationProperties.Name="匹配数与工具总数"/>
+      <TextBlock Name="SwitchHelp" FontSize="13" Foreground="{DynamicResource Sub}"/>
+     </DockPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="20,9,20,0"><UniformGrid Name="Navigation" KeyboardNavigation.DirectionalNavigation="Cycle" Columns="3" VerticalAlignment="Top"/></ScrollViewer>
+   </DockPanel>
+  </Border>
+ </Grid>
+ <Canvas Name="TouchPlane" IsHitTestVisible="False" Focusable="False" ClipToBounds="True">
+  <Grid Name="Contact" Width="80" Height="80">
+   <Grid Name="ContactEcho" Opacity="0" RenderTransformOrigin="0.5,0.5">
+    <Path Stroke="#DA121212" StrokeThickness="3.4" Data="M9 22 V9 H22 M58 9 H71 V22 M71 58 V71 H58 M22 71 H9 V58"/>
+    <Path Stroke="#FFFA00" StrokeThickness="1.8" Data="M9 22 V9 H22 M58 9 H71 V22 M71 58 V71 H58 M22 71 H9 V58"/>
+    <Path Fill="#FFF923" Stroke="#222" StrokeThickness=".6" Data="M22,5 l5,0 -3,5 -5,0Z M30,5 l3,0 -3,5 -3,0Z M57,75 h-5 l3,-5 h5Z M49,75 h-3 l3,-5 h3Z"/>
+   </Grid>
+   <Grid Name="ContactInk" Opacity="0" RenderTransformOrigin="0.5,0.5">
+   <Ellipse Margin="14" Stroke="#99161616" StrokeThickness="3"/>
+   <Ellipse Margin="14" Stroke="#FFFA00" StrokeThickness="1.5"/>
+   <Path Stroke="#DD151515" StrokeThickness="4" Data="M40 1 V10 M40 70 V79 M1 40 H10 M70 40 H79 M18 16 A33 33 0 0 1 32 8 M48 72 A33 33 0 0 0 62 64"/>
+   <Path Stroke="#FFFA00" StrokeThickness="2" Data="M40 1 V10 M40 70 V79 M1 40 H10 M70 40 H79 M18 16 A33 33 0 0 1 32 8 M48 72 A33 33 0 0 0 62 64"/>
+  </Grid></Grid>
+ </Canvas>
  </Grid></Border>
 </Window>

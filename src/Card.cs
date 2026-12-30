@@ -11,6 +11,40 @@ using System.Threading;
 
 namespace SwitchPack
 {
+    // A narrow, in-memory exception for an identified volume, never a global setting.
+    // Compare typed observations, not localized messages or the Windows drive letter.
+    sealed class VolumeReading
+    {
+        internal readonly bool CanAccept;
+        internal readonly string Reason, Label;
+        readonly int key;
+
+        internal VolumeReading(bool? dirty, int? health, ushort[] status)
+        {
+            if (!dirty.HasValue || !health.HasValue || status == null || status.Length == 0)
+            {
+                Reason = "卷状态信息不完整，已阻止写入。";
+                return;
+            }
+            bool repair = status.Contains((ushort)53263);
+            if ((health != 0 && health != 1) || status.Any(n => n != 2 && n != 53263) ||
+                (health == 1 && !dirty.Value && !repair))
+            {
+                Reason = "Windows 报告其他卷故障，已阻止写入。";
+                return;
+            }
+            if (!dirty.Value && !repair) return;
+            CanAccept = true;
+            key = (dirty.Value ? 1 : 0) | (repair ? 2 : 0) | (health.Value << 2) | (status.Contains((ushort)2) ? 8 : 0);
+            Label = repair ? (dirty.Value ? "Full Repair Needed / Dirty" : "Full Repair Needed") : "Dirty";
+            Reason = "Windows 卷告警：" + Label + "。默认只读，不清除标记。";
+        }
+        internal bool SameWarning(VolumeReading other)
+        {
+            return CanAccept && other != null && other.CanAccept && key == other.key;
+        }
+    }
+
     // The production target is always a mounted, removable Windows volume.
     abstract class Medium
     {
@@ -26,11 +60,43 @@ namespace SwitchPack
             }
         }
 
+        VolumeReading offeredWarning;
+        volatile bool acceptedWarning;
+        internal bool OffersWarning
+        {
+            get { return !IsCopy && offeredWarning != null && offeredWarning.CanAccept && Block == offeredWarning.Reason; }
+        }
+        internal string WarningName { get { return OffersWarning ? offeredWarning.Label : null; } }
+        internal bool IgnoringWarning { get { return acceptedWarning && OffersWarning; } }
+        internal void OfferWarning(VolumeReading observation)
+        {
+            acceptedWarning = false;
+            offeredWarning = observation;
+        }
+        internal void ValidateWarning(VolumeReading reading)
+        {
+            Safe.Need(OffersWarning && offeredWarning.SameWarning(reading), "卷状态已改变或另有异常，请刷新并重新核对。");
+        }
+        internal void AcceptWarning(VolumeReading reading, string signature)
+        {
+            ValidateWarning(reading);
+            Safe.Need(!String.IsNullOrEmpty(signature), "未确认现有核心或中断记录。");
+            Signature = signature;
+            acceptedWarning = true;
+        }
+        internal void RevokeWarning() { acceptedWarning = false; }
+        internal void ValidateWriteStatus(VolumeReading current)
+        {
+            Safe.Need(Writable && current != null, "目标只读或卷状态未知。");
+            if (IgnoringWarning) ValidateWarning(current);
+            else Safe.Need(current.Reason == null, current.Reason);
+        }
+
         public bool Writable
         {
             get
             {
-                return String.IsNullOrEmpty(Block);
+                return String.IsNullOrEmpty(Block) || IgnoringWarning;
             }
         }
 
@@ -47,7 +113,7 @@ namespace SwitchPack
         public abstract void Check(bool beforeWrite);
         public override string ToString()
         {
-            return Root.Substring(0, 2) + "    " + Format + "    " + Safe.Size(Capacity) + (Writable ? "" : "   只读");
+            return Root.Substring(0, 2) + "    " + Format + "    " + Safe.Size(Capacity) + (IgnoringWarning ? "   已忽略告警" : Writable ? "" : "   只读");
         }
     }
 
@@ -104,18 +170,10 @@ namespace SwitchPack
 
         internal static string Assess(bool? dirty, int? health, ushort[] status)
         {
-            if (status != null && status.Contains((ushort)53263))
-                return "Windows 报告 Full Repair Needed，当前仅可预览。工具不会扫描修复。";
-            if (!dirty.HasValue || !health.HasValue || status == null || status.Length == 0)
-                return "卷状态信息不完整，已阻止写入。";
-            if (health != 0 || status.Any(n => n != 2))
-                return "Windows 报告卷状态异常，已阻止写入。";
-            if (dirty.Value)
-                return "Windows 报告 Dirty 标记。公开版不在此状态下写卡。";
-            return null;
+            return new VolumeReading(dirty, health, status).Reason;
         }
 
-        static string Health(char letter)
+        static VolumeReading Health(char letter)
         {
             bool? dirty = null;
             int? health = null;
@@ -145,7 +203,7 @@ namespace SwitchPack
                 }
             }
 
-            return Assess(dirty, health, status);
+            return new VolumeReading(dirty, health, status);
         }
 
         string BootId()
@@ -159,10 +217,28 @@ namespace SwitchPack
             using (var fs = File.OpenRead(core))
             {
                 var h = Safe.Read(fs, 64);
-                Safe.Need(Encoding.ASCII.GetString(h, 0, 4) == "PK31" && Encoding.ASCII.GetString(h, 32, 4) == "FSS0", "未识别到有效的 Atmosphère 头部。");
-                Version = h[59] + "." + h[58] + "." + h[57];
+                Version = Inventory.CoreVersion(h);
+                Safe.Need(Version != null, "未识别到有效的 Atmosphère 头部。");
                 return Safe.Hash(h) + ":" + fs.Length;
             }
+        }
+
+        internal static bool HasWarningLayout(Medium disk)
+        {
+            return Directory.Exists(disk.At("atmosphere")) && (File.Exists(disk.At("atmosphere/package3")) || Directory.Exists(disk.At(Store.Area)));
+        }
+
+        internal VolumeReading RecheckWarning(out string signature)
+        {
+            Safe.Need(OffersWarning && !IgnoringWarning, "此设备不能忽略告警。");
+            Check(false);
+            var reading = Health(Root[0]);
+            ValidateWarning(reading);
+            signature = BootId();
+            Safe.Need(signature != "pending" || Store.Read(this).Pending != null, "缺少现有核心文件和有效的中断记录。");
+            Check(false);
+            Safe.Need(new DriveInfo(Root).TotalSize == Capacity, "设备容量已变化，请刷新。");
+            return reading;
         }
 
         public override void Check(bool beforeWrite)
@@ -171,8 +247,7 @@ namespace SwitchPack
             if (!beforeWrite)
                 return;
             Safe.Need(Writable, Block ?? "只读模式。");
-            string fault = Health(Root[0]);
-            Safe.Need(fault == null, fault);
+            ValidateWriteStatus(Health(Root[0]));
             var d = new DriveInfo(Root);
             Safe.Need(d.TotalSize == Capacity && Identity() == token, "设备状态已变化，请刷新。");
             Space = d.AvailableFreeSpace;
@@ -204,11 +279,15 @@ namespace SwitchPack
                     };
                     c.Exportable = false;
                     c.token = c.Identity();
-                    c.Block = Health(drive.Name[0]);
+                    var reading = Health(drive.Name[0]);
+                    c.Block = reading.Reason;
                     bool hasLayout = Directory.Exists(c.At("atmosphere")) && File.Exists(c.At("atmosphere/package3"));
-                    c.Exportable = hasLayout && (c.Block == null || c.Block.Contains("Full Repair Needed") || c.Block.Contains("Dirty"));
+                    c.Exportable = hasLayout && (c.Block == null || reading.CanAccept);
                     if (c.token.EndsWith(":524288:" + c.Format, StringComparison.OrdinalIgnoreCase))
                         c.Block = "卷已写保护，工具不会尝试解除。";
+                    // An interrupted exchange can leave package3 in the rollback area.
+                    // This only offers a re-check, never grants recovery or write access.
+                    else if (reading.CanAccept && HasWarningLayout(c)) c.OfferWarning(reading);
                     if (c.Block == null)
                     {
                         c.Signature = c.BootId();
@@ -237,16 +316,28 @@ namespace SwitchPack
     sealed class Inventory
     {
         public int Apps, Overlays, Configs, Games, Flags, Exports;
-        public bool Overclock, Emu, Redirect;
+        public bool Overclock, Emu, Redirect, Update, Nyx, Romfs;
+        public string Version;
+        public readonly List<ModuleInfo> Modules = new List<ModuleInfo>();
         public string Description()
         {
             return String.Format("{0} 个自制应用  ·  {1} 个悬浮组件  ·  {2} 个配置目录", Apps, Overlays, Configs);
         }
 
-        public static Inventory Read(Medium card)
+        public static Inventory Read(Medium card, CancellationToken token = default(CancellationToken))
         {
+            token.ThrowIfCancellationRequested();
+            Safe.Need(card.IsCopy || card.Writable, "卷状态异常，不继续读取文件。只显示已有的设备状态。");
             card.Check(false);
             var inv = new Inventory();
+            var core = card.At("atmosphere/package3");
+            if (File.Exists(core))
+                using (var data = File.OpenRead(core))
+                    if (data.Length >= Safe.MiB)
+                        inv.Version = CoreVersion(Safe.Read(data, 64));
+            inv.Romfs = HasData(card, "atmosphere/stratosphere.romfs");
+            inv.Update = HasData(card, "bootloader/update.bin");
+            inv.Nyx = HasData(card, "bootloader/sys/nyx.bin");
             inv.Emu = File.Exists(card.At("emuMMC/emummc.ini"));
             inv.Overclock = Directory.Exists(card.At("config/horizon-oc")) || Directory.Exists(card.At("config/sys-clk"));
             inv.Redirect = Directory.Exists(card.At("atmosphere/save"));
@@ -256,6 +347,7 @@ namespace SwitchPack
                 inv.Apps = Directory.GetFiles(apps, "*.nro").Length;
                 foreach (string dir in Directory.GetDirectories(apps))
                 {
+                    token.ThrowIfCancellationRequested();
                     Safe.Plain(dir);
                     var n = Path.GetFileName(dir);
                     if (Safe.Ignore.Equals(n, ".overlays"))
@@ -275,9 +367,22 @@ namespace SwitchPack
                     string id = Path.GetFileName(d);
                     if (!Regex.IsMatch(id, "^[0-9a-fA-F]{16}$"))
                         continue;
+                    token.ThrowIfCancellationRequested();
                     Safe.Plain(d);
-                    if (File.Exists(card.At("atmosphere/contents/" + id + "/flags/boot2.flag")))
-                        inv.Flags++;
+                    var mod = new ModuleInfo(id);
+                    if (Layout.Classify(mod.FlagPath) == Group.Module)
+                    {
+                        var flag = card.At(mod.FlagPath);
+                        mod.Flag = File.Exists(flag);
+                        mod.Binary = HasData(card, mod.BinaryPath);
+                        if (mod.Flag)
+                        {
+                            inv.Flags++;
+                            mod.Standard = new FileInfo(flag).Length <= ModuleInfo.MaxFlag;
+                        }
+                        if (mod.Flag || mod.Binary)
+                            inv.Modules.Add(mod);
+                    }
                     if (Directory.Exists(Path.Combine(d, "romfs")) || Directory.Exists(Path.Combine(d, "cheats")))
                         inv.Games++;
                 }
@@ -287,6 +392,19 @@ namespace SwitchPack
                     inv.Exports++;
             card.Check(false);
             return inv;
+        }
+
+        static bool HasData(Medium card, string relative)
+        {
+            string path = card.At(relative);
+            return File.Exists(path) && new FileInfo(path).Length > 0;
+        }
+
+        internal static string CoreVersion(byte[] header)
+        {
+            if (header.Length < 64 || Encoding.ASCII.GetString(header, 0, 4) != "PK31" || Encoding.ASCII.GetString(header, 32, 4) != "FSS0")
+                return null;
+            return header[59] + "." + header[58] + "." + header[57];
         }
     }
 
@@ -320,6 +438,7 @@ namespace SwitchPack
         public Medium Target;
         public Package Input;
         public string Snapshot;
+        public bool PauseOnly;
         public readonly List<Item> Items = new List<Item>();
         public long Needed;
         public bool NoWrite
@@ -397,6 +516,11 @@ namespace SwitchPack
 
                 if (Layout.Flag(r.Path))
                 {
+                    if (f.Length > ModuleInfo.MaxFlag)
+                    {
+                        r.Why = "自启标志大小异常";
+                        continue;
+                    }
                     if (!includedModules.Contains(r.Path.Substring(0, r.Path.LastIndexOf("/flags/", StringComparison.OrdinalIgnoreCase))))
                     {
                         r.Why = "自启标志缺少配套模块";
@@ -458,7 +582,7 @@ namespace SwitchPack
                         string file = target.At(rel);
                         if (!File.Exists(file))
                             continue;
-                        Safe.Need(new FileInfo(file).Length <= 4096, "检测到非标准模块标志，请人工核对。");
+                        Safe.Need(new FileInfo(file).Length <= ModuleInfo.MaxFlag, "检测到非标准模块标志，请人工核对。");
                         plan.Items.Add(new Item { Path = rel, Before = Safe.HashFile(file), After = "-", Mode = ActionKind.Park, Kind = Group.Module, Why = "暂存旧自启标志，可恢复" });
                     }
             }
@@ -470,6 +594,7 @@ namespace SwitchPack
 
         public string Summary()
         {
+            if (Target == null) return String.Format("候选 {0}  ·  跳过 {1}  ·  未与目标比对", Count(ActionKind.Add), Count(ActionKind.Ignore));
             return String.Format("新增 {0}  ·  替换 {1}  ·  保留 {2}  ·  跳过 {3}  ·  暂存 {4}", Count(ActionKind.Add), Count(ActionKind.Update), Count(ActionKind.Keep), Count(ActionKind.Ignore), Count(ActionKind.Park));
         }
     }

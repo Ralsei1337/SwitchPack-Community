@@ -23,6 +23,17 @@ namespace SwitchPack
             "switch/JKSV/backups",
             "switch/DBI/saves"
         };
+        internal static readonly string[] Settings =
+        {
+            "bootloader/hekate_ipl.ini",
+            "bootloader/nyx.ini",
+            "atmosphere/config/override_config.ini",
+            "atmosphere/config/system_settings.ini",
+            "atmosphere/config/stratosphere.ini",
+            "config/horizon-oc/config.ini.migrated",
+            "config/horizon-oc/extreme_enabled.flag"
+        };
+
         static IEnumerable<string> Files(Medium card, string root, bool saves, CancellationToken token)
         {
             var todo = new Stack<string>();
@@ -95,18 +106,7 @@ namespace SwitchPack
 
             if (settings)
             {
-                foreach (string conf in new[]
-                {
-                    "bootloader/hekate_ipl.ini",
-                    "bootloader/nyx.ini",
-                    "atmosphere/config/override_config.ini",
-                    "atmosphere/config/system_settings.ini",
-                    "atmosphere/config/stratosphere.ini",
-                    "config/horizon-oc/config.ini.migrated",
-                    "config/horizon-oc/extreme_enabled.flag"
-                }
-
-                )
+                foreach (string conf in Settings)
                 {
                     if (File.Exists(disk.At(conf)))
                         names.Add(conf);
@@ -156,7 +156,7 @@ namespace SwitchPack
             return names.OrderBy(n => n, StringComparer.Ordinal).ToList();
         }
 
-        public static string Export(Medium medium, string dest, bool saves, bool apps, bool preferences, Action<int, string> progress, CancellationToken ct, bool riskAccepted = false)
+        public static string Export(Medium medium, string dest, bool saves, bool apps, bool preferences, Action<int, string> progress, CancellationToken ct, bool riskAccepted = false, Action<BackupAudit> completed = null)
         {
             var path = Safe.FixedPath(dest);
             Safe.Need(!path.StartsWith(medium.Root, StringComparison.OrdinalIgnoreCase) && Safe.Ignore.Equals(Path.GetExtension(path), ".zip") && !File.Exists(path), "请选择电脑固定盘上的新 ZIP 文件，不能覆盖已有备份。");
@@ -166,6 +166,7 @@ namespace SwitchPack
             var files = Collect(medium, saves, apps, preferences, ct);
             Safe.Need(files.Count > 0, "所选目录中没有可导出的文件。这不表示系统内没有存档。");
             long size = files.Sum(n => new FileInfo(medium.At(n)).Length);
+            Safe.Need(size <= 64L * 1024 * Safe.MiB, "单份备份超过 64 GiB，请按类别拆分。");
             var drive = new DriveInfo(Path.GetPathRoot(path));
             Safe.Need(drive.AvailableFreeSpace > size + size / 20 + 128 * Safe.MiB, "电脑上的备份空间不足。");
             var hashes = new Dictionary<string, string>(Safe.Ignore);
@@ -203,25 +204,11 @@ namespace SwitchPack
                     if (++ix % 12 == 0 || ix == files.Count)
                         progress(65 * ix / files.Count, "导出到电脑  " + ix + " / " + files.Count);
                 }
+                BackupAudit.AddIndex(zip, hashes);
             }
 
-            int k = 0;
-            using (var zip = ZipFile.OpenRead(partial))
-            {
-                Safe.Need(zip.Entries.Count == hashes.Count, "备份数量核对失败。");
-                foreach (var entry in zip.Entries)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    using (var stream = entry.Open())
-                    using (var sha = SHA256.Create())
-                        Safe.Need(hashes[entry.FullName] == Safe.Hex(sha.ComputeHash(stream)), "备份回读校验失败。");
-                    if (++k % 12 == 0 || k == files.Count)
-                        progress(65 + 35 * k / files.Count, "校验电脑副本  " + k + " / " + files.Count);
-                }
-            }
-
-            ct.ThrowIfCancellationRequested();
-            File.Move(partial, path);
+            var verified = BackupAudit.Finish(path, hashes, (n, text) => progress(65 + 35 * n / 100, text), ct);
+            if (completed != null) completed(verified);
             return "已导出并核对 " + files.Count + " 个文件（原始大小 " + Safe.Size(size) + "）。\n" + path + "\n\n此包不包含 NAND 或整张卡。个人设置和存档请勿公开。";
         }
     }

@@ -18,12 +18,14 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Local package planner and reversible SD updates")]
 [assembly: AssemblyProduct("SwitchPack Community")]
 [assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyInformationalVersion("3.0.0-rc.1")]
+[assembly: AssemblyFileVersion("3.0.0.5")]
+[assembly: AssemblyInformationalVersion("3.0.0-rc.5")]
 namespace SwitchPack
 {
     partial class Shell
     {
         internal readonly Window View;
+        readonly FontFamily WideFace, DisplayFace;
         readonly Dictionary<string, Brush> night = new Dictionary<string, Brush>();
         readonly string[] keys =
         {
@@ -45,21 +47,8 @@ namespace SwitchPack
         };
         readonly string[] light =
         {
-            "#F1F5FA",
-            "#FFFFFF",
-            "#F6F9FD",
-            "#D8E1EF",
-            "#152439",
-            "#50637D",
-            "#E6ECF5",
-            "#155FCA",
-            "#CC354F",
-            "#E4EFFF",
-            "#FDE8EC",
-            "#895804",
-            "#FFF2D9",
-            "#087E60",
-            "#DDF7EE"
+            "#F2F2F2", "#FFFFFF", "#F6F6F6", "#CFCFCF", "#191919", "#585858", "#FBFBFB",
+            "#222222", "#AA3027", "#E6E6E6", "#FFE7E4", "#894100", "#FFF0D7", "#0A614B", "#DFF4EC"
         };
         readonly DispatcherTimer timer = new DispatcherTimer();
         List<Medium> cards = new List<Medium>();
@@ -71,7 +60,7 @@ namespace SwitchPack
         Options rules = new Options();
         string strategy = "Keep";
         CancellationTokenSource running;
-        bool writing, day, stale, modal;
+        bool writing, stale, modal;
         bool Busy
         {
             get
@@ -107,36 +96,67 @@ namespace SwitchPack
             return (Brush)View.Resources[key];
         }
 
+        Brush TintOf(string key, double opacity)
+        {
+            var solid = ColorOf(key) as SolidColorBrush;
+            return solid == null ? ColorOf(key) : ThemeDesign.Tint(solid.Color, opacity);
+        }
+
         void On(string name, Action action)
         {
             Button(name).Click += (s, e) => action();
         }
 
         [STAThread]
-        public static void Main()
+        public static int Main(string[] args)
         {
+            bool check = args.Length == 1 && args[0] == "--startup-check";
             try
             {
                 var app = new Application();
+                var view = new Shell(check ? null : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                    Environment.SpecialFolderOption.DoNotVerify));
+                view.Navigate(Section.Maintenance);
+                // Exercise the actual WinExe and its resources without showing a window,
+                // reading saved preferences or registering the device refresh on Loaded.
+                if (check) return view.CheckStartup() ? 0 : 2;
                 app.DispatcherUnhandledException += (s, e) =>
                 {
                     e.Handled = true;
                     MessageBox.Show(Safe.MaskError(e.Exception), "SwitchPack · 操作中止", MessageBoxButton.OK, MessageBoxImage.Warning);
                 };
-                var view = new Shell();
                 view.View.Loaded += (s, e) => view.Refresh();
-                app.Run(view.View);
+                return app.Run(view.View);
             }
             catch (Exception e)
             {
-                MessageBox.Show(Safe.MaskError(e), "SwitchPack 无法启动");
+                if (!check) MessageBox.Show(Safe.MaskError(e), "SwitchPack 无法启动");
+                return 1;
             }
         }
 
-        internal Shell()
+        bool CheckStartup()
+        {
+            var root = (FrameworkElement)View.Content;
+            var size = new Size(1236, 790);
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            root.UpdateLayout();
+            return Get<ContentControl>("ToolsBody").ActualWidth > 0 &&
+                WideFace.FamilyNames.Values.Any(n => n.StartsWith("SP Terminal", StringComparison.Ordinal)) &&
+                DisplayFace.FamilyNames.Values.Contains("SP Terminal Display");
+        }
+
+        internal Shell(string preferencesRoot, Func<IAudioOutput> output = null)
         {
             using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("main"))
                 View = (Window)XamlReader.Load(data);
+            // Shell's static initializer may run before Application registers WPF's pack scheme.
+            var packRoot = new Uri("pack://application:,,,/");
+            WideFace = new FontFamily(packRoot, "./assets/#SP Terminal Wide");
+            DisplayFace = new FontFamily(packRoot, "./assets/#SP Terminal Display");
+            View.Resources["WideFace"] = WideFace;
+            View.Resources["DisplayFace"] = DisplayFace;
             foreach (string k in keys)
                 night[k] = ColorOf(k);
             Rect area = SystemParameters.WorkArea;
@@ -144,6 +164,9 @@ namespace SwitchPack
             View.MinWidth = Math.Min(View.MinWidth, area.Width);
             View.Width = Math.Min(View.Width, area.Width);
             View.Height = Math.Min(View.Height, area.Height);
+            InitNavigation();
+            InitThemes(preferencesRoot);
+            InitCompanion(output);
             On("Close", View.Close);
             On("Mini", () => View.WindowState = WindowState.Minimized);
             On("Maxi", () => View.WindowState = View.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
@@ -152,6 +175,7 @@ namespace SwitchPack
             On("Theme", Toggle);
             On("Refresh", Refresh);
             On("Cards", Devices);
+            On("DriveWarning", ToggleWarning);
             On("Compare", Compare);
             On("Backup", Export);
             On("Undo", Undo);
@@ -173,29 +197,85 @@ namespace SwitchPack
             });
             View.DragOver += (s, e) =>
             {
-                e.Effects = !Busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Effects = !Busy && !Switching && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
                 e.Handled = true;
             };
             View.Drop += (s, e) =>
             {
-                if (Busy)
+                if (Busy || Switching)
                     return;
                 string[] f = e.Data.GetData(DataFormats.FileDrop) as string[];
-                if (f != null && f.Length == 1)
+                if (section == Section.Games || section == Section.Errors || (section == Section.Maintenance && f != null && f.Length == 1 &&
+                    (Safe.Ignore.Equals(Path.GetExtension(f[0]), ".log") || Safe.Ignore.Equals(Path.GetExtension(f[0]), ".txt"))))
+                {
+                    if (f != null && f.Length == 1) ImportCrash(f[0]);
+                    else Status("请选择单份报告", "仅支持 .log 或 .txt 文本，不接受转储文件。");
+                    return;
+                }
+                if (section == Section.Companion)
+                {
+                    AddMusic(f ?? new string[0]);
+                    return;
+                }
+                if (section == Section.Themes)
+                {
+                    if (f != null && f.Length == 1)
+                    {
+                        if (Safe.Ignore.Equals(Path.GetExtension(f[0]), ThemeLibrary.Extension)) ImportLook(f[0]);
+                        else ImportWallpaper(f[0]);
+                    }
+                    else Status("请只拖入一个文件", "主题工坊接受本地 PNG、JPG 或 .sptheme 主题包。");
+                    return;
+                }
+                if (f != null && f.Length == 2)
+                {
+                    Navigate(Section.Pair);
+                    LoadPair(f[0], f[1]);
+                }
+                else if (f != null && f.Length == 1 && section == Section.Pair)
+                    LoadPair(left == null ? f[0] : null, left == null ? null : f[0]);
+                else if (f != null && f.Length == 1 && section == Section.Backups)
+                    AuditBackup(f[0]);
+                else if (f != null && f.Length == 1)
                     Import(f[0]);
                 else
-                    Message("一次只能导入一套包", "请选一个 ZIP、7Z 或解压目录。");
+                    Message("请选择一套或两套包", "拖入一个包进行预览，或同时拖入两个包只读比较。");
             };
             View.PreviewKeyDown += (s, e) =>
             {
                 if (Busy)
                     return;
-                if (e.Key == Key.F5)
+                if ((e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) || (e.Key == Key.Escape && Switching))
+                {
+                    if (!e.IsRepeat) ToggleSwitcher();
+                    e.Handled = true;
+                    return;
+                }
+                if (Switching) return;
+                if (e.Key == Key.F6 && section == Section.Maintenance && Keyboard.Modifiers == ModifierKeys.None &&
+                    Button("RelayToggle").Visibility == Visibility.Visible)
+                {
+                    if (!e.IsRepeat) ToggleRelay();
+                }
+                else if (e.Key == Key.F7)
+                {
+                    if (!e.IsRepeat) ToggleDepth();
+                }
+                else if (e.Key == Key.F8)
+                {
+                    if (!e.IsRepeat) ToggleMeter();
+                }
+                else if (e.Key == Key.F5)
                     Refresh();
                 else if (e.Key == Key.F1)
                     Help();
                 else if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
-                    Open();
+                {
+                    if (section == Section.Games || section == Section.Errors) PickCrash();
+                    else if (section == Section.Companion) PickMusic();
+                    else if (section == Section.Themes) ChooseWallpaper();
+                    else Open();
+                }
                 else
                     return;
                 e.Handled = true;
@@ -231,9 +311,16 @@ namespace SwitchPack
 
         IntPtr DeviceMessage(IntPtr hwnd, int message, IntPtr wp, IntPtr lp, ref bool handled)
         {
+            // A hot-plug must never turn an explicit PC-only session into a writable target.
+            if (card != null && card.IsCopy) return IntPtr.Zero;
             if (message == 0x219 && (wp.ToInt64() == 0x8000 || wp.ToInt64() == 0x8004))
             {
                 stale = true;
+                if (card != null) card.RevokeWarning();
+                if (TargetInvalidated != null) TargetInvalidated();
+                ForgetScan(true);
+                if (section == Section.Games || section == Section.Maintenance || section == Section.Health) RenderSection();
+                PlaceBuddy();
                 timer.Stop();
                 timer.Start();
                 if (!writing)
@@ -241,30 +328,23 @@ namespace SwitchPack
                     Button("Apply").IsEnabled = false;
                     Button("Undo").IsEnabled = false;
                 }
+                UpdateAmbient(); // Cancel immediately, not after the 850 ms device-refresh debounce.
             }
 
             return IntPtr.Zero;
-        }
-
-        void Toggle()
-        {
-            day = !day;
-            for (int i = 0; i < keys.Length; i++)
-                View.Resources[keys[i]] = day ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(light[i])) : night[keys[i]];
-            Button("Theme").Content = day ? "\uE708" : "\uE706";
-            Paint();
         }
 
         void Meter()
         {
             double width = Get<Border>("Track").ActualWidth;
             var bar = Get<Border>("Fill");
-            bar.Width = card != null && card.Capacity > 0 ? Math.Max(0, Math.Min(width, width * (1.0 - card.Space / (double)card.Capacity))) : 0;
-            bar.Background = ColorOf(card != null && card.Space < 1024 * Safe.MiB ? "Gold" : "Blue");
+            bar.Width = card != null && card.Capacity > 0 ? Math.Max(0, Math.Min(width, width * (card.Space / (double)card.Capacity))) : 0;
+            bar.Background = card != null && card.Space < 1024 * Safe.MiB ? ThemeDesign.Tint(ThemeDesign.Hex("FFAE62"), 1) : ColorOf("RailInk");
         }
 
         void Status(string text, string hint)
         {
+            if (Label("Status").Text != text) Ignite();
             Text("Status", text);
             Text("Hint", hint);
         }
@@ -278,16 +358,32 @@ namespace SwitchPack
             Get<Border>("BadgeBox").Background = Get<Border>("AlertBox").Background = ColorOf(bg);
         }
 
+        bool ReadyTarget
+        {
+            get { return !Busy && !stale && card != null && !card.IsCopy && card.Writable && history != null; }
+        }
+
         bool CanWrite
         {
-            get
-            {
-                return !Busy && !stale && inventory != null && card != null && card.Writable && history != null;
-            }
+            get { return ReadyTarget && inventory != null && history.Pending == null; }
+        }
+
+        bool CanUndo
+        {
+            get { return ReadyTarget && (history.Pending != null || (inventory != null && history.Last != null)); }
+        }
+
+        bool CanAuthorize(Plan task, string pending)
+        {
+            if (pending != null) return task == null && CanUndo && pending == history.Pending;
+            return CanWrite && task != null && task.Target == card && task.Snapshot == history.Key;
         }
 
         void Paint()
         {
+            if (Busy) { StopMeter(); ReleasePress(false); ClearContact(); ChangeHover(null); StopMotion(); }
+            PaintNavigation();
+            UpdateAmbient();
             if (card == null)
             {
                 Text("Device", "目标 SD 卡");
@@ -304,19 +400,25 @@ namespace SwitchPack
                     DeviceInfo("本地对比", "Blue", "BlueBg", card.Block);
                 else if (!card.Writable)
                     DeviceInfo("只读保护", "Gold", "GoldBg", card.Block);
-                else if (history == null || inventory == null)
+                else if (history == null || (inventory == null && history.Pending == null))
                     DeviceInfo("未就绪", "Gold", "GoldBg", "设备或回退记录未就绪，当前不可写入。");
                 else if (history.Pending != null)
                     DeviceInfo("操作中断", "Gold", "GoldBg", "请勿启动主机。先核对上次操作的中断记录，不要改动卡内回退目录。");
+                else if (card.IgnoringWarning)
+                    DeviceInfo("已忽略告警", "Gold", "GoldBg", card.WarningName + " · 允许读写，卷标记仍在。请先保留独立备份。");
                 else
                     DeviceInfo("已就绪", "Green", "GreenBg", "只更改预览中选定的文件。卡内回退不是独立备份，重要数据请另存电脑。");
             }
 
+            var exception = Button("DriveWarning");
+            exception.Visibility = card != null && card.OffersWarning ? Visibility.Visible : Visibility.Collapsed;
+            exception.Content = card != null && card.IgnoringWarning ? "恢复只读" : "忽略告警…";
+            exception.IsEnabled = !Busy && !stale;
             Meter();
             Button("Cards").Content = cards.Count > 1 ? "切换设备  ›" : "设备详情  ›";
             Text("PackName", package == null ? "拖放压缩包或文件夹" : package.Name);
-            Text("PackInfo", package == null ? "支持 ZIP、7Z 和解压目录" : "Atmosphère " + package.Version + "   /   " + package.Build);
-            Text("BuildInfo", package == null ? "只使用你信任的包。程序不下载固件。" : package.Files.Count + " 个文件  ·  可识别内容 " + Safe.Size(package.Length) + "  ·  点击重新选包");
+            Text("PackInfo", package == null ? "支持 ZIP、7Z 和目录 · 拖入两套包直接对比" : "Atmosphère " + package.Version + "   /   " + package.Build);
+            Text("BuildInfo", package == null ? "只使用你信任的包。程序不下载固件。" : "可识别 " + package.Files.Count(f => f.Kind != Group.Protected).ToString("N0") + " 个文件  ·  " + Safe.Size(package.Length) + "  ·  点击重新选包");
             Text("KeepTitle", strategy == "Custom" ? "自定义保留规则" : "保留优先");
             Text("KeepDesc", strategy == "Custom" ? "已调整分类规则，点击右上角查看或修改" : "更新核心，保留同名应用和配置，补齐缺失项");
             foreach (string k in new[]
@@ -336,7 +438,14 @@ namespace SwitchPack
             }
 
             for (int i = 0; i < 5; i++)
-                Text("M" + i, plan == null ? "—" : plan.Count((ActionKind)i).ToString("N0"));
+            {
+                bool available = plan != null && (plan.Target != null || i == (int)ActionKind.Add || i == (int)ActionKind.Ignore);
+                string number = available ? plan.Count((ActionKind)i).ToString("N0") : "—";
+                var metric = Label("M" + i);
+                if (number != metric.Text && section == Section.Home && !TargetBlocked && plan != null)
+                    Reveal(metric, 0, 12, i * 45, 290);
+                Text("M" + i, number);
+            }
             Text("M0Hint", plan != null && plan.Target == null ? "候选文件" : "新增");
             Text("Space", plan == null ? "" : plan.Target == null ? "包内预览 · 未与卡比对" : "暂存估算 " + Safe.Size(plan.Needed) + "  ·  另留 128 MiB");
             foreach (string name in new[]
@@ -358,14 +467,14 @@ namespace SwitchPack
             Button("Cards").IsEnabled = !Busy && card != null;
             Button("Backup").IsEnabled = !Busy;
             Button("Details").IsEnabled = !Busy && plan != null;
-            Button("Verify").IsEnabled = !Busy && package != null && plan != null;
+            Button("Verify").IsEnabled = section == Section.Home && !Busy && package != null && plan != null;
             Button("Undo").Content = history != null && history.Pending != null ? "恢复中断" : "恢复上次";
-            Button("Undo").IsEnabled = CanWrite && (history.Last != null || history.Pending != null);
+            Button("Undo").IsEnabled = section == Section.Home && CanUndo;
             var go = Button("Apply");
-            go.IsEnabled = CanWrite && plan != null && plan.Target == card && history.Pending == null && plan.Changes > 0 && Store.Enough(card.Space, plan);
+            go.IsEnabled = section == Section.Home && CanWrite && plan != null && plan.Target == card && plan.Changes > 0 && Store.Enough(card.Space, plan);
             go.Content = writing ? "正在写入…" : card != null && !card.Writable ? "只读保护" : "开始换包";
-            go.Background = go.IsEnabled ? new SolidColorBrush(Color.FromRgb(39, 116, 228)) : ColorOf("Soft");
-            go.Foreground = go.IsEnabled ? Brushes.White : ColorOf("Sub");
+            go.Background = go.IsEnabled ? ColorOf("Primary") : ColorOf("Soft");
+            go.Foreground = go.IsEnabled ? ColorOf("SignalInk") : ColorOf("Sub");
             Button("Cancel").Visibility = Busy && !writing ? Visibility.Visible : Visibility.Collapsed;
             Get<ProgressBar>("Progress").Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
             Label("Hint").Visibility = Busy ? Visibility.Collapsed : Visibility.Visible;
@@ -373,14 +482,36 @@ namespace SwitchPack
 
         void Guide()
         {
+            if (section == Section.Companion)
+            {
+                CompanionGuide();
+                return;
+            }
+            if (section == Section.Themes)
+            {
+                ThemeStatus();
+                return;
+            }
+            if ((section == Section.Maintenance || section == Section.Games) && TargetBlocked)
+            {
+                Status("目标未就绪 · 请核对环境", "如存在中断记录，请勿启动主机。先保护数据，再查看工作台的恢复选项。");
+                return;
+            }
+            if (section != Section.Home && section != Section.Modules)
+            {
+                Status(section == Section.Backups ? "电脑备份 · 不写回 SD 卡" : "只读工具 · 不执行换包", SectionHint());
+                return;
+            }
             if (card != null && history != null && history.Pending != null)
             {
                 Status("检测到中断记录", "请先保护数据，确认介质安全后再恢复。");
                 return;
             }
 
-            if (package == null)
-                Status("等待导入", "先选择电脑上的整合包。不会自动写卡。");
+            if (section == Section.Modules)
+                Status("按模块核对自启标志", SectionHint());
+            else if (package == null)
+                Status("等待导入", "拖入一套整合包预览，或同时拖入两套进行只读对比。");
             else if (plan == null)
                 Status("预览未完成", "刷新设备或重新选择整合包。");
             else if (!CanWrite)
@@ -393,7 +524,14 @@ namespace SwitchPack
                 Status("等待确认 · " + plan.Changes + " 项变更", "请先查看明细并备份重要数据。");
         }
 
-        async Task<bool> Work(string title, bool write, Action<Action<int, string>, CancellationToken> job)
+        // Schedule after the operation's continuation. Waiting here would yield between
+        // target validation and the caller's result checks, and can show stale UI.
+        void QueueBoot()
+        {
+            if (bootPending) View.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(TryBoot));
+        }
+
+        async Task<bool> Work(Operation kind, string title, bool write, Action<Action<int, string>, CancellationToken> job)
         {
             if (Busy)
                 return false;
@@ -423,13 +561,17 @@ namespace SwitchPack
             }
             finally
             {
+                Record(kind, error == null, error is OperationCanceledException);
                 running.Dispose();
                 running = null;
                 writing = false;
                 Paint();
                 Guide();
+                AfterTask(kind, error == null, error is OperationCanceledException || token.IsCancellationRequested);
+                if (section == Section.Log) RenderSection();
             }
 
+            QueueBoot();
             if (error == null)
                 return true;
             if (error is OperationCanceledException || token.IsCancellationRequested)
@@ -444,19 +586,48 @@ namespace SwitchPack
             return false;
         }
 
+        async void ToggleWarning()
+        {
+            var disk = card as WindowsCard;
+            if (disk == null || !disk.OffersWarning || Busy || stale || Switching) return;
+            if (disk.IgnoringWarning)
+            {
+                disk.RevokeWarning();
+                await Inspect();
+                return;
+            }
+            string drive = disk.Root.Substring(0, 2);
+            if (!Dialog("忽略本卡卷告警", Paragraph(drive + "   /   " + disk.WarningName +
+                "\n\n本次连接允许体检、换包写入和恢复。卷告警并未清除，读写可能损坏文件或导致无法启动。请先在其他介质上备份重要数据；出现读错、掉盘请立即停止。" +
+                "\n\n仅适用于这张卡和当前告警。刷新、换卡或断开后失效。实际写入仍需核对清单和盘符。"),
+                "忽略告警，允许读写", 575, 475, label: "VOLUME WARNING", deviceBound: true) || disk != card || stale || Busy) return;
+            VolumeReading reading = null;
+            string signature = null;
+            if (!await Work(Operation.Inspect, "重新确认卷状态和核心文件…", false, (log, ct) =>
+            {
+                reading = disk.RecheckWarning(out signature);
+                ct.ThrowIfCancellationRequested();
+            }) || disk != card || stale || Busy) return;
+            disk.AcceptWarning(reading, signature);
+            await Inspect(); // Always discard the previous inventory, history and plan.
+        }
+
         async void Refresh()
         {
             if (Busy)
                 return;
+            ForgetScan(true);
             stale = false;
             timer.Stop();
             var prev = card;
+            if (prev != null) prev.RevokeWarning();
             card = null;
             inventory = null;
             history = null;
             plan = null;
+            RenderSection();
             List<Medium> list = null;
-            if (!await Work("只读查询设备状态…", false, (log, c) =>
+            if (!await Work(Operation.Detect, "只读查询设备状态…", false, (log, c) =>
             {
                 list = WindowsCard.Detect().Cast<Medium>().ToList();
             }))
@@ -468,27 +639,33 @@ namespace SwitchPack
 
         async Task Inspect()
         {
+            ForgetScan(true);
             var target = card;
             inventory = null;
             history = null;
             plan = null;
             Inventory inv = null;
             History hist = null;
-            if (target != null)
+            if (target != null && (target.IsCopy || target.Writable))
             {
-                bool ok = await Work("统计应用和设置目录…", false, (log, c) =>
+                bool ok = await Work(Operation.Inspect, "统计应用和设置目录…", false, (log, c) =>
                 {
-                    inv = Inventory.Read(target);
+                    target.Check(false);
                     hist = Store.Read(target);
+                    if (hist.Pending == null) inv = Inventory.Read(target, c);
                 });
                 if (ok)
                 {
                     inventory = inv;
                     history = hist;
+                    if (companion.Enabled && companion.Frequency == 0 && !stale && inv != null && hist.Pending == null)
+                        Speak("设备提示", target.IsCopy ? "正在查看电脑副本，不会写入 SD 卡。" : "操作前请先核对盘符、容量和独立备份。");
                 }
             }
 
             await Replan();
+            RenderSection();
+            TryBoot();
         }
 
         async Task Replan()
@@ -502,7 +679,7 @@ namespace SwitchPack
             var snapshot = rules.Copy();
             var input = package;
             Plan result = null;
-            if (await Work("只读比对文件…", false, (log, c) =>
+            if (await Work(Operation.Plan, "只读比对文件…", false, (log, c) =>
             {
                 result = Plan.Make(current, input, snapshot, c);
             }))
@@ -533,10 +710,11 @@ namespace SwitchPack
         {
             if (Busy)
                 return;
+            Navigate(Section.Home);
             package = null;
             plan = null;
             Package result = null;
-            if (await Work("读取整合包，建立文件指纹…", false, (log, c) => result = Package.Load(path, log, c)))
+            if (await Work(Operation.Import, "读取整合包，建立文件指纹…", false, (log, c) => result = Package.Load(path, log, c)))
             {
                 package = result;
                 await Replan();
@@ -545,6 +723,7 @@ namespace SwitchPack
 
         void Open()
         {
+            if (section == Section.Backups) { PickBackup(); return; }
             var d = new OpenFileDialog
             {
                 Filter = "整合包 (*.zip;*.7z)|*.zip;*.7z",
@@ -553,7 +732,10 @@ namespace SwitchPack
                 Title = "选择可信的本地包"
             };
             if (d.ShowDialog(View) == true)
-                Import(d.FileName);
+            {
+                if (section == Section.Pair) LoadPair(left == null ? d.FileName : null, left == null ? null : d.FileName);
+                else Import(d.FileName);
+            }
         }
 
         async void Compare()
@@ -572,7 +754,11 @@ namespace SwitchPack
                     return;
                 try
                 {
-                    card = new ReferenceFolder(picker.SelectedPath);
+                    var selected = new ReferenceFolder(picker.SelectedPath);
+                    if (section != Section.Health && section != Section.Modules && section != Section.Games && section != Section.Maintenance) Navigate(Section.Home);
+                    if (card != null) card.RevokeWarning();
+                    card = selected;
+                    timer.Stop();
                     cards = new List<Medium>
                     {
                         card
@@ -655,7 +841,7 @@ namespace SwitchPack
             var p = package;
             var files = p.Files.Where(x => x.Kind != Group.Protected).ToList();
             int done = 0;
-            if (await Work("复核源文件，模拟执行清单…", false, (log, ct) => p.Replay(files, (x, b) =>
+            if (await Work(Operation.Verify, "复核源文件，模拟执行清单…", false, (log, ct) => p.Replay(files, (x, b) =>
             {
                 if (++done % 16 == 0)
                     log(100 * done / files.Count, "重新核对源文件  " + done + " / " + files.Count);
@@ -670,7 +856,7 @@ namespace SwitchPack
 
         async void Apply()
         {
-            if (!Button("Apply").IsEnabled || !CanWrite || plan == null)
+            if (section != Section.Home || !Button("Apply").IsEnabled || !CanWrite || plan == null)
                 return;
             string versions = "";
             Version current, next;
@@ -686,7 +872,7 @@ namespace SwitchPack
 
         async void Undo()
         {
-            if (!CanWrite || !Button("Undo").IsEnabled)
+            if (section != Section.Home || !CanUndo || !Button("Undo").IsEnabled)
                 return;
             var target = card;
             var state = history;
@@ -697,7 +883,7 @@ namespace SwitchPack
             }
 
             Plan revert = null;
-            if (!await Work("核对上次操作的备份与当前文件…", false, (log, ct) => revert = new Store(target, log, ct).UndoPlan()))
+            if (!await Work(Operation.Undo, "核对上次操作的备份与当前文件…", false, (log, ct) => revert = new Store(target, log, ct).UndoPlan()))
                 return;
             if (target != card || stale || !CanWrite)
                 return;
@@ -708,15 +894,16 @@ namespace SwitchPack
 
         async Task Authorize(Plan task, string pending, string title, string description)
         {
-            if (!CanWrite || !View.IsVisible || card == null)
+            if (!View.IsVisible || !CanAuthorize(task, pending))
                 return;
             var destination = card;
             string drive = card.Root.Substring(0, 2);
-            if (!Confirm(title, description, drive) || stale || card != destination || !CanWrite)
+            if (destination.IgnoringWarning) description = "已忽略卷告警：" + destination.WarningName + "。标记仍在，写入有风险。\n" + description;
+            if (!Confirm(title, description, drive) || card != destination || !CanAuthorize(task, pending))
                 return;
             string note = null;
             plan = null;
-            bool ok = await Work("再次检查目标卷与文件指纹…", true, (log, ct) =>
+            bool ok = await Work(Operation.Write, "再次检查目标卷与文件指纹…", true, (log, ct) =>
             {
                 Safe.FixedPath(AppDomain.CurrentDomain.BaseDirectory);
                 note = new Store(destination, log, ct).Commit(task, drive, pending);

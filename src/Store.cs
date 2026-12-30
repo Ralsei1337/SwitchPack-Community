@@ -263,6 +263,10 @@ namespace SwitchPack
         string Apply(Plan plan, History state)
         {
             var rows = plan.Items.Where(r => r.Changes).OrderBy(r => Safe.Ignore.Equals(r.Path, "atmosphere/package3") ? 1 : 0).ToList();
+            if (plan.PauseOnly)
+                Safe.Need(plan.Input == null && rows.Count == 1 && rows[0].Mode == ActionKind.Park && rows[0].After == "-" &&
+                    Layout.Flag(rows[0].Path) && Layout.Classify(rows[0].Path) == Group.Module && new FileInfo(disk.At(rows[0].Path)).Length <= ModuleInfo.MaxFlag,
+                    "单项暂停只允许暂存一个已识别的自启标志。");
             // For undo, the journal slot order is already the order of the original commit.
             Safe.Need(rows.Count > 0 && rows.Count < 50000 && state.Number < 9999999, "没有可执行的更改或已达到数量限制。");
             Safe.Need(Enough(disk.Space, plan), "空间不足。需容纳暂存文件，并至少保留 128 MiB。");
@@ -305,7 +309,7 @@ namespace SwitchPack
                         report(8 + wrote * 39 / wanted.Count, "暂存并保护原件  " + wrote + " / " + wanted.Count);
                 }, token);
             }
-            else
+            else if (!plan.PauseOnly)
             {
                 Safe.Need(state.Last != null, "没有回退来源。");
                 for (int i = 0; i < rows.Count; i++)

@@ -1,27 +1,51 @@
-# SwitchPack Community
+# SwitchPack Community · NS 维护工具箱
 
-**Windows 上的离线 Switch SD 卡换包工具** · 3.0.0-rc.1 · 简体中文 · [English](docs/English.md)
+**3.0.0-rc.5 公开测试版 · Windows 10/11 x64 · .NET Framework 4.8** · 简体中文 · [English](docs/English.md)
 
-先选本地整合包，再查看会修改哪些文件。默认保留已有自制软件和个人设置，不清空目录，不覆盖启动菜单。可用电脑上的目录副本先做只读对比。
-
-![SwitchPack 界面，示例数据](docs/overview.png)
-
-> **候选发布版，不是已通过实机认证的稳定版。** 在模拟目录中验证了合并、回退、拒绝异常操作和备份。请先保护重要存档，在有独立副本的备用介质上测试。卡内回退不是独立备份。
+在电脑上排查 Switch 游戏黑屏、卡死、闪退和报错，检查 SD 环境，比较本地整合包。需要换包时，先预览文件清单，默认保留已有软件和个人设置，不清空目录、不覆盖启动菜单。
 
 ## 参与公开测试
 
-[下载 Windows x64 测试版和 SHA-256 校验值](https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.1) · [反馈问题](https://github.com/Ralsei1337/SwitchPack-Community/issues/new/choose)
+**[下载 Windows x64 便携版](https://github.com/Ralsei1337/SwitchPack-Community/releases/download/v3.0.0-rc.5/SwitchPack-Community-3.0.0-rc.5-win-x64.zip)** · [发行说明与 SHA-256 校验值](https://github.com/Ralsei1337/SwitchPack-Community/releases/tag/v3.0.0-rc.5) · [反馈问题](https://github.com/Ralsei1337/SwitchPack-Community/issues/new/choose)
 
-下载文件名以 `-win-x64.zip` 结尾的便携版，解压后运行 `SwitchPack.exe`。首次测试建议先试“不接卡导入”和“副本对比”。请勿公开存档、主机密钥、账号信息或完整整合包。
+1. 从项目发行页下载文件名以 `-win-x64.zip` 结尾的便携版。程序未签名，Windows SmartScreen 可能提示。请先核对 ZIP 的 SHA-256，来源不明或校验不符时不要运行。
+2. 把整个 ZIP 解压到电脑上的新文件夹，打开 `SwitchPack/SwitchPack.exe`。升级前请退出旧版，旧目录和自备包可原样保留。
+3. 先不接卡，在首页输入 `2168-0002` 并回车，或按 `Ctrl+K` 搜索「双包对比」。按 `F1` 查看使用指南。
+
+> **本版尚未完成真实主机写卡和启动验收。** 写卡前请在其他介质上独立备份重要数据，避免用唯一一张原卡试验。程序不运行游戏、不读取主机内部存档，也不会自动修复报错。反馈时请去掉路径、个人信息和程序 ID，切勿上传存档、密钥或原始日志。
+
+![维护中枢，无立绘构建，合成设备示例](docs/toolbox.png)
+
+**导航**：点击顶栏「维护中枢」返回首页。`Ctrl+K` 或「切换工具」可按名称筛选，回车打开首项，`Esc` 返回。首页可直接输入错误码并回车。黑色「换包工作台」入口只切换页面，不提交更改。深浅色按钮在顶栏，外观需到「主题工坊」主动保存。
+
+公开版保留矢量掌机封面、六套渐变配色、按钮动效和自定义壁纸。`F7` 切换本次运行的鼠标景深与底图漂移，`F8` 查看界面回调间隔。卡顿时可在「主题工坊 → 特效设置」启用轻量模式。第三方插画和角色动画素材不随包提供，程序也不会联网取图。
+
+## 游戏打不开，先做什么？
+
+1. **游戏排障** → 选择现象和最近变化 → **生成排障单**。没插卡、没有错误码也能用。游戏名是本次标记，不会自动猜测游戏 ID。
+2. 如有 `atmosphere/crash_reports` 文本，拖入一份 `.log` / `.txt`。也可先选电脑副本 → **扫描环境** → **选 ID**，核对同 ID 日志、MOD 目录、金手指文本和全局环境。只确认存在，不能证明冲突。主机复测每次只改一个条件，回到工具记录结果。
+3. **报错查询** → 输入 `2168-0002`、`0x4A8` 或关键词，例如“网络”。支持从结果带入游戏排障。**文件校验** 可与发布者提供的 SHA-256 比对，不解压、不执行。
+
+[游戏排障、日志范围与复测指南](docs/Maintenance.md) · [兼容范围](docs/Compatibility.md)
+
+## 初次体验，不用接卡
+
+- 选择 **双包对比**，拖入两套本地整合包，按类别看新增、缺少和内容变化。选中有变化的文本配置可以逐行对照。
+- 有现成的 SD 目录副本？打开 **环境体检** → **选择电脑副本**。在 **插件排查** 查看受支持的模块、自启标志和包内对应项。副本不会写入。
+- **备份中心** 能重新校验本版导出的 ZIP，按需另存选中的文件。**操作记录** 可预览和保存脱敏报告。
+
+[工具页图文指南、限制与操作边界](docs/Workbench.md) · [备份与回退](docs/Recovery.md)
 
 ## 快速使用
 
-1. 在电脑的本地硬盘解压便携版，运行 `SwitchPack.exe`。程序未签名；仅从信任的来源获取，或从源码构建。不要在目标卡上运行。
+1. 在电脑的本地硬盘打开 `SwitchPack.exe`，进入 **换包工作台**。程序未签名；仅从信任的来源获取，或从源码构建。不要在目标卡上运行。
 2. 拖入自己有权使用且可信的 ZIP、未加密的 7Z 或解压后的文件夹。也可以放入程序旁的 `packages/`。不需要连接 SD 卡就能检查包内文件。**没有内置系统包、主机密钥或商业游戏。**
 3. 若已有 SD 卡的电脑副本，先点 **副本对比**，选含 `atmosphere/package3` 的文件夹。结果只对这份副本有效，不允许写入副本。按 `F5` 可返回设备模式。
 4. 连接卡时，请关机后用读卡器，或使用 Hekate 的 `USB Tools → SD Card`。不要选 eMMC。仅支持有盘符的、已有大气层环境的 FAT32 / exFAT 可移动卡；不支持 DBI MTP、固定盘和空白卡。多卡时核对盘符与容量。
 5. 选策略，打开 **保留设置** 和 **查看明细**。按文件核对新增、替换、保留、跳过和暂存。**电脑演练**会重新读取可识别的源文件并核对内容指纹，不会写卡，也不能验证能否启动。要开始实际写入，仍需勾选确认并手动输入目标盘符。
 6. 写入时关闭卡上其他工具，不要拔线、关机或休眠。完成后安全弹出。若中断，不要启动主机或删除回退目录，请先看[恢复说明](docs/Recovery.md)。
+
+**遇到 SD 卡卷告警？** 默认只读。如果仅有 `Dirty` 或 `Full Repair Needed`，请先独立备份，再到 **环境体检 → 忽略本卡告警，允许读写…** 或 **换包工作台 → 忽略告警…** 确认。重新核对通过后才可预览、换包和恢复。仅对当前卡及当前告警生效，刷新、切卡或断开即失效。不清除标记，不代表卡健康；读错或掉盘请停止。详见[环境体检](docs/Workbench.md#环境体检)。
 
 ## 换包策略
 
@@ -34,6 +58,10 @@
 
 **存档保护与导出不同。** 换包不覆盖 `emuMMC/`、`Nintendo/`、已知存档导出目录或系统内部存档。`备份到电脑` 只能收取已在主机导出到卡上的存档，以及可选的自制程序和已识别配置，不能从系统内直接提取或恢复游戏世界。备份是未加密的个人 ZIP，切勿放在源码库或公开分享。详见[范围和限制](docs/Compatibility.md)。
 
+## 其他电脑端功能
+
+[主题工坊](docs/Themes.md)支持静态壁纸、毛玻璃、构图调色、动效与本地收藏。[陪伴空间](docs/Companion.md)可关闭助手或播放自己的本地音乐。程序不附带音乐。导出的自定义主题包可能包含整张图片，请在分享前检查。
+
 ## 发布包与构建
 
 需要 Windows 10/11 x64、.NET Framework 4.8 桌面环境。构建使用系统的 64 位 Framework C# 编译器，不需要 Python、Node、NuGet 或下载外部依赖。7Z 读取依赖支持该格式的 Windows 系统 `tar.exe`，不支持时使用 ZIP 或已解压文件夹。
@@ -45,7 +73,7 @@
 .\release.ps1         # 重新构建、运行测试，按白名单打包并校验
 ```
 
-- 便携版位于 `dist/`，入口为 `SwitchPack.exe`；校验值见同目录 `SHA256SUMS.txt`。可使用 `Get-FileHash -Algorithm SHA256 <ZIP 路径>` 核对。
+- 开发构建入口为 `build/SwitchPack.exe`。`release.ps1` 在 `dist/` 下生成源码 ZIP、便携 ZIP 和本次构建的 `SHA256SUMS.txt`。核对下载包时，在下载目录运行 `Get-FileHash .\SwitchPack-Community-3.0.0-rc.5-win-x64.zip -Algorithm SHA256`，对照同一版本发行页的校验值。
 - 测试只在 `build/fixture-*` 中创建小型模拟卡，不枚举真实设备。截图工具只使用合成数据。
 - [发布核对表](docs/Release.md) · [报告问题](SECURITY.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md)
 
@@ -53,4 +81,4 @@
 
 本项目不联网、不采集遥测、不上传路径、账号或设备标识，不调用磁盘扫描修复，不清除卷标记，不提供绕过写保护或授权验证的功能。不自动运行外部包内程序或脚本。**无法证明用户自备包安全或与固件兼容**，更不会自动处理每位作者的特殊脚本和芯片引导。操作完成后在主机上运行的外部软件不受本工具控制。
 
-项目与 Nintendo、Atmosphère、Hekate 及其他第三方无从属关系。[MIT](LICENSE) 仅适用于本项目代码和自制资源，不覆盖用户的整合包或外部程序。上游文档：[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) · [Hekate](https://github.com/CTCaer/hekate)。
+项目与 Nintendo、Atmosphère、Hekate 及其他第三方无从属关系。[MIT](LICENSE) 仅适用于本项目代码和自制资源，不覆盖用户的整合包或外部程序。内嵌 SP Terminal 字体衍生自 Saira，见 [OFL 1.1 与字体来源](docs/Fonts.md)。上游文档：[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) · [Hekate](https://github.com/CTCaer/hekate)。

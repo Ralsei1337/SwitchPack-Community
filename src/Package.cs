@@ -78,8 +78,8 @@ namespace SwitchPack
                 {
                     coreCount++;
                     prefix = name.Substring(0, name.Length - "atmosphere/package3".Length);
-                    Safe.Need(data != null && data.Length >= 1048576 && Encoding.ASCII.GetString(data, 0, 4) == "PK31" && Encoding.ASCII.GetString(data, 32, 4) == "FSS0", "package3 的格式无法识别，请使用支持 package3 的 Atmosphère 发行包。");
-                    pkg.Version = data[59] + "." + data[58] + "." + data[57];
+                    pkg.Version = data != null && data.Length >= Safe.MiB ? Inventory.CoreVersion(data) : null;
+                    Safe.Need(pkg.Version != null, "package3 的格式无法识别，请使用支持 package3 的 Atmosphère 发行包。");
                     pkg.Build = BitConverter.ToUInt32(data, 60).ToString("x8");
                 }
 

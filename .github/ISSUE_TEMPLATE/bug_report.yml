@@ -13,22 +13,36 @@ body:
   - type: dropdown
     id: format
     attributes:
-      label: 输入类型
+      label: 相关功能或输入类型
       options:
         - ZIP
         - 7Z
         - 本地文件夹
         - 设备检测或导出
+        - 游戏排障或报错查询
+        - 双包对比、文件或备份校验
+        - 启动、界面、主题或音频
+        - 其他
+  - type: dropdown
+    id: target
+    attributes:
+      label: 当时使用的目标
+      options:
+        - 未连接 SD 卡
+        - 电脑上的文件夹副本
+        - 已连接 SD 卡，仅查看
+        - 已连接 SD 卡，尝试过写入
   - type: textarea
     id: steps
     attributes:
       label: 复现步骤及预期行为
-      description: 可使用虚构的文件路径。无需上传整合包。
+      description: 如涉及写卡，请注明 FAT32 或 exFAT、是否有独立备份。请用虚构路径描述步骤，不要为复现故障而再次写卡。
     validations:
       required: true
   - type: textarea
     id: error
     attributes:
       label: 实际现象与脱敏错误信息
+      description: 请去掉个人路径、程序 ID、账号和设备信息。请勿上传原始日志、配置、存档、密钥或整合包。
     validations:
       required: true

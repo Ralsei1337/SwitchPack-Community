@@ -3,6 +3,17 @@
 /dist/
 /packages/
 /local/
+/local-art/
+/themes/
+*.sptheme
+appearance.dat
+appearance-v2.dat
+appearance-motion.dat
+companion.dat
+*.wav
+*.mp3
+**/crash_reports/
+**/fatal_errors/
 /backup*/
 **/SwitchPack.Rollback/
 **/emuMMC/
